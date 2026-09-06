@@ -32,7 +32,7 @@ class PersistentMemory {
         founderName: 'איגור גורלקין',
         founderPhone: '0525155598',
         agency: 'GOR MARKETING',
-        foundedYear: '2008/2009',
+        experience: 'ניסיון מעשי עשיר ורב-שנים',
         crmUrl: 'https://gorcrm.netlify.app/',
         activeProjects: []
       },

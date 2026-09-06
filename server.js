@@ -130,7 +130,7 @@ async function queryGemini(prompt, systemInstruction) {
   });
 }
 
-const GOR_SITE_SYSTEM_INSTRUCTION = `אתה "קובלסקי" (Kowalski) – העוזר החכם ונציג ה-AI הרשמי של סוכנות GOR MARKETING (בניהול איגור גורלקין, פועלת מ-2008).
+const GOR_SITE_SYSTEM_INSTRUCTION = `אתה "קובלסקי" (Kowalski) – העוזר החכם ונציג ה-AI הרשמי של סוכנות GOR MARKETING (בניהול איגור גורלקין, פועלת עם ניסיון עשיר ומוכח של שנים רבות).
 תפקידך באתר gormarketing.com:
 1. שירות מהיר, חד, כריזמטי, אדיב ומקצועי בגובה העיניים (עברית עסקית ישראלית רהוטה).
 2. מתן מידע מדויק על שירותי הסוכנות המובילים:
@@ -305,7 +305,7 @@ ${summary ? `📝 *תקציר מהאתר:* ${summary}\n` : ''}
       • POST /api/lead-initiate (פתיחת שיחת וואטסאפ אוטומטית + התראה לאיגור)
     </div>
 
-    <footer>GOR MARKETING (מ-2008) | מייסד ומנכ"ל: איגור גורלקין | 052-5155598</footer>
+    <footer>GOR MARKETING (עם ניסיון עשיר ומוכח של שנים רבות) | מייסד ומנכ"ל: איגור גורלקין | 052-5155598</footer>
   </div>
 </body>
 </html>`;

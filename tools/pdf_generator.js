@@ -200,7 +200,7 @@ class PdfGenerator {
         color: rgb(0.96, 0.97, 0.98)
       });
 
-      page.drawText('CONFIDENTIAL & PROPRIETARY - GOR MARKETING (SINCE 2008/2009)', {
+      page.drawText('CONFIDENTIAL & PROPRIETARY - GOR MARKETING (MULTI-YEAR TRACK RECORD)', {
         x: 130,
         y: 11,
         size: 8,

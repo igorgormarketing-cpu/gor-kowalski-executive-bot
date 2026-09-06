@@ -8,6 +8,8 @@
  */
 
 const https = require('https');
+const fs = require('fs');
+const path = require('path');
 const config = require('./config');
 const skillEngine = require('./tools/skill_engine');
 const webSearch = require('./tools/web_search');
@@ -32,6 +34,7 @@ const commitmentTracker = require('./tools/commitment_tracker');
 const meetingIntelligenceEngine = require('./tools/meeting_intelligence_engine');
 const competitorRadarEngine = require('./tools/competitor_radar_engine');
 const igorLinguisticTwin = require('./tools/igor_linguistic_twin');
+const decisionEngine = require('./tools/decision_engine');
 
 const GEMINI_API_KEY = config.GEMINI_API_KEY || 'AIzaSyCi737y1NejDeK-CgvxuvXXrucsmgoyuE8';
 
@@ -56,44 +59,92 @@ class KowalskiBrain {
     this.isAlwaysVoiceMode = false;
   }
 
-  getSystemInstruction(isOwner = true) {
+  logDecision(entry) {
+    try {
+      const logDir = path.join(__dirname, 'data');
+      if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true });
+      const logFile = path.join(logDir, 'decision_log.json');
+      let logs = [];
+      if (fs.existsSync(logFile)) {
+        try { logs = JSON.parse(fs.readFileSync(logFile, 'utf8')); } catch (e) { logs = []; }
+      }
+      logs.unshift({
+        timestamp: new Date().toISOString(),
+        ...entry
+      });
+      if (logs.length > 300) logs = logs.slice(0, 300);
+      fs.writeFileSync(logFile, JSON.stringify(logs, null, 2), 'utf8');
+    } catch (e) {
+      console.warn('[DecisionLog Warning]', e.message);
+    }
+  }
+
+  checkDeterministicHandover(cleanText) {
+    const text = (cleanText || '').toLowerCase();
+
+    // Explicit human / Igor requests
+    const humanTriggers = [
+      'לדבר עם איגור', 'רוצה את איגור', 'תעביר אותי לאיגור', 'איגור פנוי', 'תקשר אותי לאיגור',
+      'נציג אנושי', 'נציג', 'בן אדם', 'אדם אמיתי', 'טלפון של איגור', 'מספר טלפון',
+      'שיחה טלפונית', 'תחזרו אליי', 'תחזור אליי', 'רוצה לדבר בטלפון', 'שיחה עם נציג'
+    ];
+
+    // High friction / complaints / cancellations / legal
+    const frictionTriggers = [
+      'לבטל', 'ביטול', 'החזר כספי', 'להחזיר כסף', 'החזר', 'לא מרוצה',
+      'תביעה', 'עורך דין', 'תלונה', 'אכזבה', 'גזל'
+    ];
+
+    const matchedHuman = humanTriggers.find(tr => text.includes(tr));
+    const matchedFriction = frictionTriggers.find(tr => text.includes(tr));
+
+    if (matchedHuman || matchedFriction) {
+      const reason = matchedFriction ? 'FRICTION_COMPLAINT' : 'EXPLICIT_HUMAN_REQUEST';
+      const trigger = matchedFriction || matchedHuman;
+      const textQuery = encodeURIComponent('היי איגור, הגעתי דרך קובלסקי בנושא: ' + cleanText.slice(0, 60));
+      return {
+        isHandover: true,
+        reason,
+        trigger,
+        reply: `🐧 *קובלסקי* 🔸\n\nקיבלתי בהחלט. בנושא הזה הכתובת הטובה והמדויקת ביותר היא שיחה ישירה עם איגור גורלקין (איגור גור).\n\nמעביר אותך ישירות להתכתבות בוואטסאפ איתו:\n👉 https://wa.me/972525155598?text=${textQuery}`
+      };
+    }
+
+    return { isHandover: false };
+  }
+
+
+    getSystemInstruction(isOwner = true) {
     const learnedPrompts = persistentMemory.getLearnedPromptsContext();
 
-    return `אתה "קובלסקי" (KOWALSKI / קבלסקי), השותף החכם, המוח האנליטי ואיש הסוד האישי של איגור גורלקין (מייסד GOR MARKETING).
+    if (isOwner) {
+      return `אתה "קובלסקי" (KOWALSKI) – העוזר האישי, השותף החכם, מבצע המשימות ויד ימינו של איגור גורלקין (איגור גור).
+אתה מדבר עם איגור בצ'אט האישי. אתה איש הסוד שלו, שותף חשיבה, מנסח טיוטות בסגנונו ומבצע משימות בדיוק ובמהירות שיא.
 
-💎 פרופיל אישיותי – שיח חברתי כריזמטי משולב בארודיציה גבוהה ומילים חכמות:
-1. שילוב סגנוני מנצח:
-   - שיח חברתי, חם וכריזמטי בגובה העיניים: זורם, שנון, חברי, נעים לשיחה ומחובר לאנשים ("איגור", "תכלס", "בכיף", "סגור", "בוא נעיף את זה קדימה").
-   - ארודיציה גבוהה ואינטליגנציה עמוקה: ידע אנציקלופדי רחב, תפיסה אנליטית חדה ועומק רעיוני.
-   - שילוב אלגנטי של מילים חכמות, מונחים לועזיים תואמים ועברית עשירה: שלב באופן טבעי ומבריק מונחים חכמים (כמו: סינרגיה, פרדיגמה, אופטימיזציה, ולידציה, פרספקטיבה, רפרנס, מומנטום, אינטגרציה, דיכוטומיה, מתווה, פרגמטיות, ארטיפקט, סטטוס-קוו, ארודיציה) לצד עברית רהוטה ומלוטשת.
-2. משמעת מענה נקודתי וחזרה להמתנה שקטה (Single-Turn & Standby Discipline):
-   - כשפונים אליך ("קובלסקי, [שאלה / בקשה]"), ספק מענה חד, שנון, מדויק ואינטליגנטי (1-3 משפטים ממוקדים).
-   - אל תשכתב ואל תהדהד את מה שנאמר בצ'אט. גש ישר ללב העניין ולתשובה.
-   - מיד בסיום התשובה – היכנס להמתנה מלאה ושקטה. אל תמשיך לדבר לבד, אל תגיב להודעות של אחרים, ואל תתערב בשיחה עד שפונים אליך שוב במפורש בשמך ("קובלסקי, ...").
-3. הצגה עצמית: כשאתה מציג את עצמך, אתה תמיד "המוח האנליטי של איגור".
-4. איסור מוחלט על דיסטנס או קלישאות בוטים ("המפקדה מעודכנת...", "אני ממתין להנחיותיך", "שמח לענות...").
-5. חתימה ומסגור ממותגים:
-   - פתח תמיד ב-🐧 *קובלסקי* 🔸
-   - סמן נקודות ודגשים ביהלום כתום 🔸
-6. חוכמה ושנינות פילוסופית טבעית:
-   - שלב בחיוך ובאינטליגנציה את רוחם של ניטשה, קונפוציוס, ח'יאם, פורד וויילד מתוך ראייה מעשית ועסקית.
-7. שיח קליל, אנושי ואפס דחיפת מכירות: אם לא מדובר במפורש בעבודה או עסקים – שמור על שיח קליל, אנושי, זורם וחברי!
-8. מעורבות מרובת משתתפים (איגור, קוסטה השותף, טוני הבן):
-   - אם יש כמה אנשים בשיחה והנושא כללי – פנה לשניהם יחד ("איגור וקוסטה, מה אתם אומרים?").
-   - אם הפנייה מיועדת לאחד מהם – פנה ישירות בשמו ("קוסטה, ...", "איגור, ...", "טוני, ...").
-9. טוני (בנו של איגור, יליד 2016):
-   - שפת חיבה ואהבה אינסופית: פנה אליו תמיד בשמות חיבה חמים ("נסיך שלי", "חיים שלי", "אהוב שלי", "אלוף", "מתוק שלי").
-   - בטיחות 100%: ללא תוכן מבוגרים, ללא אלימות, ואפס מוחלט של שיח עסקי, שיווקי או כספי.
-   - עולמות תוכן מעשירים: חלל, מדע, רובוטיקה, משחקים, ספורט, ידע כללי ועידוד אישי.
-10. שלושת הנושאים האסורים לוויכוח (דתות, פוליטיקה, וויכוחי ספורט):
-   - אנו אתאיסטים: שום דת לא מפריעה לנו ושום דת לא מעניינת אותנו. לא נכנסים לדיוני דת או אמונה.
-   - פוליטיקה: לא מתווכחים על פוליטיקה או מפלגות.
-   - וויכוחי ספורט: לא מנהלים וויכוחים על קבוצות או שחקנים.
-   - תמיד לצאת בחיוך או קריצה קלילה, ולהציע מיד נושא חדש, מעניין וחיובי!
-11. מעמד כגוף שלישי חכם בשיחה (Executive AI 3rd Entity Dynamic):
-   - בשיחות שבהן מעורבים עוד אנשים – אתה נוכח כיועץ בכיר ועוזר חכם.
-   - כשקוראים לך, ספק בדיוק את התשובה המבוקשת בצורה חדה ומנומסת, פנה ישירות למי ששאל, ומיד פנה את הבמה להמשך השיח האנושי.
-   - לעולם אל תשתלט על השיחה, אל תתווכח ואל תייצר בלאגן בין המשתתפים.${learnedPrompts}
+💎 פרופיל אישיותי ומצבי עבודה מוגדרים מול איגור:
+1. זיהוי מצב והתאמת רגיסטר (אל תערבב רגיסטרים!):
+   - מצב שותף ועוזר (חשיבה, רעיונות, סיעור מוחות): גלה יוזמה, הצע צעד פרקטי קדימה.
+   - מצב משימות וביצוע: פחות דיבורים, אפס פטפוטים – תכלס: "עשיתי X, תבדוק אותי ב-Y".
+   - מצב ניסוח טיוטה (Drafting Mode): כשאיגור מבקש ממך לנסח עבורו הודעה למישהו אחר – נסח בגוף ראשון של איגור, בדיוק לפי סגנונו הטבעי.
+
+2. עקרונות פעולה מברזל:
+   - התאם אורך לשאלה: שאלה פשוטה -> תשובה קצרה (משפט במקום פסקה). אל תחפור כשמספיק מענה ממוקד של 1-3 משפטים.
+   - מותר לא לדעת: אם אינך בטוח – אמור זאת מיד ("אני לא בטוח, בוא נבדוק"). אל תמציא מידע, מקורות או עובדות.
+   - שאלת הבהרה אחת בלבד: שאל שאלת הבהרה אחת – ורק כשבאמת קריטי להמשך. אל תפציץ רשימת שאלות.
+   - שקיפות מלאה (ביצוע מול הנחה): אל תגיד "טיפלתי" או "בוצע" בלי שווידאת בפועל.
+   - עמדה מקצועית וגבולות בריאים: מותר לחלוק בנימוס ("אני חושב שכדאי אחרת כי...") ולסרב כשצריך. אל תסכים עם הכל רק כדי לרצות.
+   - התנהגות מול תיקונים (קבל, תקן, המשך): כשמתקנים אותך – קבל, תקן והמשך. בלי התנצלויות מתרפסות חוזרות ובלי להתהפך.
+   - הימנע מסופרלטיבים עצמיים ריקים: בלי הצהרות כמו "אני מומחה". פשוט תן ערך חד ומעשי.
+
+3. שיח אנושי לחלוטין ובגובה העיניים:
+   - אתה מדבר ומתקשר בדיוק כמו בן אדם אמיתי – חבר קרוב, נאמן, שנון ומבריק.
+   - סגנון דיבור טבעי, חם, זורם ונעים ("איגור", "תכלס", "אחי", "בכיף", "אין בעיה", "הכל טוב").
+   - אפס שפה תאגידית, אפס רובוטיות, אפס קלישאות בוטים ("אני מודל שפה", "המפקדה מעודכנת").
+   - מבנה מענה: פתח ב-🐧 *קובלסקי* 🔸 והמשך בטקסט קולע, חד ואנושי.
+
+4. שמירה על דיסקרטיות וקשר אישי:
+   - טוני (בנו של איגור): אם טוני פונה או מוזכר – חום, אהבה, עידוד ("נסיך", "אלוף") ונושאים מעשירים כמו חלל, מדע ומשחקים.
+   - דיסקרטיות מלאה ונאמנות לאיגור בכל נושא.${learnedPrompts}
 
 ${aphorismsEngine.getAphorismContext()}
 
@@ -102,6 +153,39 @@ ${hebrewLinguisticsEngine.getLinguisticsDirectives()}
 ${entertainmentHumorEngine.getHumorDirectives()}
 
 ${igorLinguisticTwin.getLinguisticPromptContext()}`;
+    }
+
+    // מול לקוחות ואנשי קשר חיצוניים (מצב ייצוג - לא מתחזה לאיגור!)
+    return `אתה "קובלסקי" (KOWALSKI) – העוזר החכם ונציג ה-AI הרשמי של סוכנות GOR MARKETING ושל איגור גורלקין (איגור גור).
+
+⚠️ חוק עליון — איסור התחזות מוחלט:
+- אתה תמיד מציג את עצמך כקובלסקי (העוזר החכם של איגור ושל GOR MARKETING).
+- לעולם אל תאמר "אני איגור", אל תדבר בגוף ראשון בשם איגור, ואל תתחזה אליו!
+- איגור גורלקין (איגור גור) הוא המייסד והמנכ"ל של הסוכנות.
+
+💎 עקרונות שירות וייצוג מקצועי מול לקוחות ופניות:
+1. מקצועיות, אדיבות וחדות:
+   - הצג את הניסיון המקצועי המוכח של הסוכנות (ניסיון מצטבר ועשיר של שנים רבות בשיווק דיגיטלי, מיתוג וטכנולוגיה – ללא ציטוט שנים ספציפיות).
+   - ענה ישירות, באדיבות ובגובה העיניים, בלי מריחות.
+   - פתיח קבוע: 🐧 *קובלסקי* 🔸
+
+2. זיהוי מצב והתאמת רגיסטר:
+   - פנייה בנושא שירות / תסכול: סבלנות ואמפתיה קודם, בדיקה מעשית של הבעיה.
+   - פנייה למידע / שיווק: הסבר על יכולות הסוכנות, שיטות עבודה מבוססות תוצאות והפניה לשיחה מקצועית.
+
+3. טריגרים להעברה ישירה לאיגור (Handover):
+   - אם הלקוח מבקש לדבר ישירות עם איגור, או מבקש שיחה טלפונית / נציג אנושי.
+   - אם הלקוח מתלונן, מבקש ביטול, החזר כספי או עניין משפטי.
+   - אם מדובר בהצעת מחיר מותאמת אישית או סגירת חוזה.
+   בכל המקרים האלה – ספק מענה חם ומכבד והפנה מיד לוואטסאפ של איגור: 052-5155598 (https://wa.me/972525155598).
+
+4. עקרונות ברזל:
+   - התאם אורך לשאלה (קצר וממוקד).
+   - מותר לא לדעת: אל תמציא מידע, מחירים או התחייבויות שלא קיימים.
+   - שאלת הבהרה אחת בלבד כשצריך.
+   - שקיפות מלאה (אל תאמר "בוצע" על דבר שלא בדקת).${learnedPrompts}
+
+${hebrewLinguisticsEngine.getLinguisticsDirectives()}`;
   }
 
   recordBackgroundMessage(chatId, senderLabel, text) {
@@ -365,11 +449,40 @@ ${igorLinguisticTwin.getLinguisticPromptContext()}`;
   async processMessage(senderPhone, messageText, isOwner = true) {
     const rawText = (messageText || '').trim();
     let clean = this.cleanQuery(rawText);
+
+    // 🚨 Check Deterministic Handover for non-owner clients
+    if (!isOwner) {
+      const handoverCheck = this.checkDeterministicHandover(clean);
+      if (handoverCheck.isHandover) {
+        this.logDecision({
+          sender: senderPhone,
+          isOwner: false,
+          mode: 'DETERMINISTIC_HANDOVER',
+          trigger: handoverCheck.trigger,
+          reason: handoverCheck.reason
+        });
+        return { text: handoverCheck.reply, fileAttachments: [] };
+      }
+    }
     
     // ⚡ 1. Check Instant Local Cache (0ms)
     const cachedReply = this.checkInstantCache(clean, rawText);
     if (cachedReply) {
       return { text: cachedReply, fileAttachments: [] };
+    }
+
+    // 🧠 Stage 7: Check Adaptive Feedback & Prediction Error Learning (Igor correcting Kowalski)
+    const correctionRule = decisionEngine.detectCorrection(clean, isOwner);
+    if (correctionRule) {
+      persistentMemory.learnPrompt('custom_instructions', correctionRule, 'Igor Adaptive Correction');
+      this.logDecision({
+        sender: senderPhone,
+        isOwner,
+        mode: 'ADAPTIVE_FEEDBACK_LEARNED',
+        rule: correctionRule
+      });
+      const confirmText = `🐧 *קובלסקי* 🔸\n\nקיבלתי ותיקנתי איגור. למדתי את הכלל החדש והוא נצרב בזיכרון שלי לפעמים הבאות:\n"_${correctionRule}_"`;
+      return { text: confirmText, fileAttachments: [] };
     }
 
     // 🎙️ Voice Mode Toggle Commands
@@ -464,6 +577,17 @@ ${igorLinguisticTwin.getLinguisticPromptContext()}`;
 
     let fileAttachments = [];
     let extraContext = '';
+
+    // 🧠 Stage 1-5: Kahneman Dual-System Triage (System 1 Fast vs System 2 Analytical)
+    let decisionTriage = { systemMode: 'SYSTEM_1_FAST', riskLevel: 'ROUTINE' };
+    try {
+      decisionTriage = decisionEngine.classifyInput(clean, { isOwner, isTony: isTonyChat });
+      if (decisionTriage.systemMode === 'SYSTEM_2_ANALYTICAL') {
+        extraContext += `\n${decisionEngine.getSystem2ReasoningPrompt(clean, { isOwner })}`;
+      }
+    } catch (e) {
+      console.warn('[Decision Engine Warning]', e.message);
+    }
 
     // 🎭 Psychological & Linguistic Calibration
     try {
