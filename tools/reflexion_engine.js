@@ -4,6 +4,7 @@
  * ==========================================================================
  */
 const hebrewLinguisticsEngine = require('./hebrew_linguistics_engine');
+const israeliCultureModule = require('./israeli_culture_module');
 
 class ReflexionEngine {
   validateAndRefine(replyText, { isTonyChat = false, cleanPrompt = '' } = {}) {
@@ -35,7 +36,15 @@ class ReflexionEngine {
     // 5. Academic Hebrew Linguistics & Grammar Refinement
     refined = hebrewLinguisticsEngine.refineText(refined);
 
-    // 6. Clean duplicate prefixes & normalize single human assistant header
+    // 6. Israeli Culture & WhatsApp Tone Sanity (Anti-Translationese)
+    refined = israeliCultureModule.sanitizeTranslationese(refined);
+
+    // 7. Red-Line Anti-Therapeutic Shield (Never impersonate therapist)
+    if (refined.includes('אני מאבחן') || refined.includes('ייעוץ רפואי') || refined.includes('ייעוץ פסיכולוגי')) {
+      refined = refined.replace(/אני מאבחן[^\n.]*|\bייעוץ רפואי[^\n.]*|\bייעוץ פסיכולוגי[^\n.]*/g, 'אני ממליץ לפנות לגורם מקצועי מוסמך');
+    }
+
+    // 8. Clean duplicate prefixes & normalize single human assistant header
     refined = refined.replace(/^(?:🐧\s*\*קובלסקי\*\s*[:🔸]?|🔸|🔹)+/g, '').trim();
     refined = refined.replace(/^[\r\n\s*🔸]+/, '').trim();
     refined = '🐧 *קובלסקי* 🔸 ' + refined;

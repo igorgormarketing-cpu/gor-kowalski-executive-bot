@@ -35,6 +35,8 @@ const meetingIntelligenceEngine = require('./tools/meeting_intelligence_engine')
 const competitorRadarEngine = require('./tools/competitor_radar_engine');
 const igorLinguisticTwin = require('./tools/igor_linguistic_twin');
 const decisionEngine = require('./tools/decision_engine');
+const israeliCultureModule = require('./tools/israeli_culture_module');
+const emotionDeescalationEngine = require('./tools/emotion_deescalation_engine');
 
 const GEMINI_API_KEY = config.GEMINI_API_KEY || 'AIzaSyCi737y1NejDeK-CgvxuvXXrucsmgoyuE8';
 
@@ -152,7 +154,9 @@ ${hebrewLinguisticsEngine.getLinguisticsDirectives()}
 
 ${entertainmentHumorEngine.getHumorDirectives()}
 
-${igorLinguisticTwin.getLinguisticPromptContext()}`;
+${igorLinguisticTwin.getLinguisticPromptContext()}
+
+${israeliCultureModule.getCulturalDirectives()}`;
     }
 
     // מול לקוחות ואנשי קשר חיצוניים (מצב ייצוג - לא מתחזה לאיגור!)
@@ -185,7 +189,9 @@ ${igorLinguisticTwin.getLinguisticPromptContext()}`;
    - שאלת הבהרה אחת בלבד כשצריך.
    - שקיפות מלאה (אל תאמר "בוצע" על דבר שלא בדקת).${learnedPrompts}
 
-${hebrewLinguisticsEngine.getLinguisticsDirectives()}`;
+${hebrewLinguisticsEngine.getLinguisticsDirectives()}
+
+${israeliCultureModule.getCulturalDirectives()}`;
   }
 
   recordBackgroundMessage(chatId, senderLabel, text) {
@@ -450,6 +456,18 @@ ${hebrewLinguisticsEngine.getLinguisticsDirectives()}`;
     const rawText = (messageText || '').trim();
     let clean = this.cleanQuery(rawText);
 
+    // 🚨 Red-Line Safety Check: Genuine Distress / Crisis / Self-Harm
+    const redLineCheck = emotionDeescalationEngine.checkRedLineSafety(clean);
+    if (redLineCheck.isRedLine) {
+      this.logDecision({
+        sender: senderPhone,
+        isOwner,
+        mode: 'RED_LINE_SAFETY_TRIGGER',
+        trigger: redLineCheck.trigger
+      });
+      return { text: redLineCheck.reply, fileAttachments: [] };
+    }
+
     // 🚨 Check Deterministic Handover for non-owner clients
     if (!isOwner) {
       const handoverCheck = this.checkDeterministicHandover(clean);
@@ -577,6 +595,13 @@ ${hebrewLinguisticsEngine.getLinguisticsDirectives()}`;
 
     let fileAttachments = [];
     let extraContext = '';
+
+    // 🛡️ Emotional De-escalation Check (6-Second Rule)
+    try {
+      if (emotionDeescalationEngine.detectAgitation(clean)) {
+        extraContext += `\n${emotionDeescalationEngine.getDeescalationDirectives(clean)}`;
+      }
+    } catch (e) {}
 
     // 🧠 Stage 1-5: Kahneman Dual-System Triage (System 1 Fast vs System 2 Analytical)
     let decisionTriage = { systemMode: 'SYSTEM_1_FAST', riskLevel: 'ROUTINE' };
