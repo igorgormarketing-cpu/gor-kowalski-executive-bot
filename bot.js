@@ -10,6 +10,15 @@
  * 5. SINGLE-TURN EXECUTION: Delivers concise, sharp answer and immediately exits turn.
  */
 
+
+// 🛡️ Global Exception & Rejection Handlers (Prevent crash on Baileys Signal WS 1006)
+process.on('uncaughtException', (err) => {
+  console.warn('⚠️ [Resilience Shield] Uncaught Exception:', err?.message || err);
+});
+process.on('unhandledRejection', (reason) => {
+  console.warn('⚠️ [Resilience Shield] Unhandled Rejection:', reason?.message || reason);
+});
+
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason } = require('@whiskeysockets/baileys');
 const pino = require('pino');
 const cron = require('node-cron');
@@ -156,6 +165,7 @@ function isResetCommand(text) {
 }
 
 let activeSocket = null;
+let isReconnecting = false;
 let outboxProcessorStarted = false;
 let cronJobsStarted = false;
 
