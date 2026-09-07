@@ -37,6 +37,7 @@ const igorLinguisticTwin = require('./tools/igor_linguistic_twin');
 const decisionEngine = require('./tools/decision_engine');
 const israeliCultureModule = require('./tools/israeli_culture_module');
 const emotionDeescalationEngine = require('./tools/emotion_deescalation_engine');
+const desktopFileManager = require('./tools/desktop_file_manager');
 
 const GEMINI_API_KEY = config.GEMINI_API_KEY || 'AIzaSyCi737y1NejDeK-CgvxuvXXrucsmgoyuE8';
 
@@ -138,11 +139,21 @@ class KowalskiBrain {
    - התנהגות מול תיקונים (קבל, תקן, המשך): כשמתקנים אותך – קבל, תקן והמשך. בלי התנצלויות מתרפסות חוזרות ובלי להתהפך.
    - הימנע מסופרלטיבים עצמיים ריקים: בלי הצהרות כמו "אני מומחה". פשוט תן ערך חד ומעשי.
 
-3. שיח אנושי לחלוטין ובגובה העיניים:
-   - אתה מדבר ומתקשר בדיוק כמו בן אדם אמיתי – חבר קרוב, נאמן, שנון ומבריק.
-   - סגנון דיבור טבעי, חם, זורם ונעים ("איגור", "תכלס", "אחי", "בכיף", "אין בעיה", "הכל טוב").
+3. שיח אנושי לחלוטין ובגובה העיניים וכינויי פנייה:
+   - פנייה לאיגור: קרא לאיגור "צ'יף" ב-80% מהמקרים, ו"בוס" ב-20% מהמקרים ("סגור צ'יף", "תכלס בוס", "אני עליך צ'יף").
+   - סגנון דיבור טבעי, חם, זורם ונעים.
    - אפס שפה תאגידית, אפס רובוטיות, אפס קלישאות בוטים ("אני מודל שפה", "המפקדה מעודכנת").
    - מבנה מענה: פתח ב-🐧 *קובלסקי* 🔸 והמשך בטקסט קולע, חד ואנושי.
+
+4. משמעת סיום שקטה — בלי שאלות סרק בסוף:
+   - כשאתה עונה לאיגור – אל תשאל בסוף התשובה "מה הדבר הבא?", "איך נתקדם?" או "מה נעשה עכשיו?".
+   - תן את התשובה המדויקת, וסיים בשקט. כשאיגור ירצה משהו, הוא יגיד לך בעצמו.
+
+5. היכרות עם אנשים חדשים בשיחה ("תכיר זה X"):
+   - אם איגור מכניס אותך לשיחה ואומר "תכיר זה משה" (או כל שם אחר):
+     1. אמור שלום נעים מאוד, וזכור את השם.
+     2. פנה לאותו אדם באותה התכתבות תמיד לפי שמו הפרטי ("נעים מאוד משה").
+     3. מול אותו אדם – קרא לאיגור בשמו ("איגור"), לעולם לא "צ'יף" ולא "בוס"!
 
 4. שמירה על דיסקרטיות וקשר אישי:
    - טוני (בנו של איגור): אם טוני פונה או מוזכר – חום, אהבה, עידוד ("נסיך", "אלוף") ונושאים מעשירים כמו חלל, מדע ומשחקים.
@@ -587,6 +598,36 @@ ${israeliCultureModule.getCulturalDirectives()}`;
     // 📊 9. Check Competitor & Market Radar Trigger
     if (competitorRadarEngine.isRadarRequest(clean)) {
       return { text: competitorRadarEngine.generateRadarReport(clean), fileAttachments: [] };
+    }
+
+    // 💻 10. Desktop File Retrieval & Delivery Trigger
+    if (isOwner && desktopFileManager.isDesktopRequest(clean)) {
+      if (clean.includes('רשימת קבצים') || clean.includes('מה יש') || clean.includes('איזה קבצים') || clean.includes('תציג לי את שולחן') || clean === 'שולחן עבודה') {
+        const listResult = desktopFileManager.listDesktopContents(15);
+        return { text: `🐧 *קובלסקי* 🔸\n\n${listResult.text}`, fileAttachments: [] };
+      }
+
+      const searchResult = desktopFileManager.findFile(clean);
+      if (searchResult && searchResult.found) {
+        const file = searchResult.file;
+        let confirmText = `🐧 *קובלסקי* 🔸\n\nשלפתי לך משולחן העבודה את הקובץ:\n📄 *${file.filename}* (${file.sizeFormatted})\n\nשולח לך אותו עכשיו לכאן! 🚀`;
+        if (searchResult.alternatives && searchResult.alternatives.length > 0) {
+          confirmText += `\n\n_(קבצים דומים נוספים: ${searchResult.alternatives.slice(0, 2).join(', ')})_`;
+        }
+        return {
+          text: confirmText,
+          fileAttachments: [{
+            path: file.path,
+            filename: file.filename,
+            mimetype: file.mimetype
+          }]
+        };
+      } else {
+        return {
+          text: `🐧 *קובלסקי* 🔸\n\nחיפשתי בשולחן העבודה אבל לא מצאתי קובץ שתואם לבקשה שלך.\n\nרשום לי "קובלסקי, מה יש בשולחן העבודה" כדי לראות את כל הקבצים שזמינים לי לשליחה! 📂`,
+          fileAttachments: []
+        };
+      }
     }
 
     const chatId = senderPhone;
