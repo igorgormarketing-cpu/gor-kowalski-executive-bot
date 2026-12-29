@@ -2,6 +2,8 @@ require('dotenv').config();
 const path = require('path');
 
 module.exports = {
+  // STRICT DEFAULT: ONLY SELF CHAT (הודעה לעצמי) AND GROUPS WITH 'קובלסקי' / 'KOWALSKI' IN THEIR NAME
+  ONLY_SELF_AND_KOWALSKI_GROUPS: true,
   AGENT_NAME: 'קובלסקי (KOWALSKI)',
   COMPANY_NAME: 'GOR MARKETING',
   FOUNDER_NAME: 'איגור גורלקין (Igor Goralkin)',
@@ -21,14 +23,29 @@ module.exports = {
   EVENING_BRIEF_CRON: '0 19 * * *',
 
   NAME_VARIANTS: [
-    'קובלסקי', 'קבלסקי', 'קאבלסקי', 'קאבולסקי', 'קובאלסקי',
-    'כוולסקי', 'כובלסקי', 'קוולסקי', 'קוברסקי',
-    'kowalski', 'kovalski', 'kobalski', 'ковальски', 'ковальский'
+    'קובלסקי', 'קוואלסקי', 'קואלסקי', 'קבלסקי', 'קאבלסקי', 'קובאלסקי', 'כוולסקי', 'כובלסקי', 'קוולסקי',
+    'kowalski', 'kowalsky', 'kovalski', 'kovalsky', 'cowalski', 'cowalsky'
   ],
 
   ACTIVATION_PHRASES: [
-    'אתה כאן', 'אתה פה', 'אתה איתנו', 'שומע אותי', 'שומע אותנו',
-    'צריכים אותך', 'צריך אותך', 'בוא לשיחה', 'כנס לשיחה'
+    'היי קובלסקי', 'קובלסקי', 'kowalski', 'היי בוט קובלסקי'
+  ],
+
+  // Group filter: Only groups containing these words in their title
+  ALLOWED_GROUP_PATTERNS: [
+    'gor marketing',
+    'gor_marketing',
+    'גור מרקטינג',
+    'גור שיווק',
+    'kowalski',
+    'kowalsky',
+    'kovalski',
+    'kovalsky',
+    'קובלסקי',
+    'קובאלסקי',
+    'קאבלסקי',
+    'קבלסקי',
+    'כוולסקי'
   ],
 
   PATHS: {

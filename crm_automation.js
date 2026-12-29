@@ -1,9 +1,11 @@
+const fs = require('fs');
 /**
  * ==========================================================================
  * GOR MARKETING - CRM AUTOMATION & FOLLOW-UP HUB
  * ==========================================================================
  */
-const persistentMemory = require('./persistent_memory');
+const path = require('path');
+const persistentMemory = require(path.join(__dirname, 'tools', 'persistent_memory'));
 
 class CrmAutomation {
   logNewProposal({ clientName, clientPhone, scope, price, docxPath, pdfPath }) {

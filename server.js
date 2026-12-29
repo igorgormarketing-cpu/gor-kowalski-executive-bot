@@ -14,11 +14,32 @@ const http = require('http');
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const config = require('./config');
+const kowalskiBrain = require('./kowalski_brain');
+
+// Localhost-only Owner Voice Auth Token (360° Security: loopback + high-entropy token)
+const LOCAL_TOKEN_FILE = path.join(__dirname, 'data', 'local_voice_token.key');
+function getOrCreateLocalVoiceToken() {
+  try {
+    const dir = path.dirname(LOCAL_TOKEN_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    if (fs.existsSync(LOCAL_TOKEN_FILE)) {
+      const existing = fs.readFileSync(LOCAL_TOKEN_FILE, 'utf8').trim();
+      if (existing.length >= 32) return existing;
+    }
+    const fresh = crypto.randomBytes(32).toString('hex');
+    fs.writeFileSync(LOCAL_TOKEN_FILE, fresh, 'utf8');
+    return fresh;
+  } catch (_) {
+    return crypto.randomBytes(32).toString('hex');
+  }
+}
+const LOCAL_VOICE_TOKEN = getOrCreateLocalVoiceToken();
 
 const PORT = process.env.PORT || 3000;
 const startTime = Date.now();
-const GEMINI_API_KEY = 'AIzaSyCi737y1NejDeK-CgvxuvXXrucsmgoyuE8';
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
 
 // Active lead sessions
 const activeSessions = new Map();
@@ -28,7 +49,7 @@ function sendJson(res, statusCode, data) {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Kowalski-Local-Token'
   });
   res.end(JSON.stringify(data));
 }
@@ -153,7 +174,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Kowalski-Local-Token'
     });
     return res.end();
   }
@@ -175,6 +196,31 @@ const server = http.createServer(async (req, res) => {
       status: 'OPERATIONAL',
       websiteBridge: 'ACTIVE'
     });
+  }
+
+  // 0. Secure Localhost-Only Owner Voice API (/api/owner-voice) — Unified Kowalski Brain (Calendar + CRM + Search + Reports)
+  if (url === '/api/owner-voice' && req.method === 'POST') {
+    const remoteIp = String(req.socket?.remoteAddress || '');
+    const isLoopback = remoteIp === '127.0.0.1' || remoteIp === '::1' || remoteIp === '::ffff:127.0.0.1';
+    if (!isLoopback) {
+      return sendJson(res, 403, { ok: false, error: 'Forbidden: loopback only' });
+    }
+    const suppliedToken = String(req.headers['x-kowalski-local-token'] || '').trim();
+    if (!suppliedToken || suppliedToken !== LOCAL_VOICE_TOKEN) {
+      return sendJson(res, 401, { ok: false, error: 'Unauthorized: invalid local voice token' });
+    }
+    try {
+      const body = await parseJsonBody(req);
+      const text = String(body.text || body.message || '').trim();
+      if (!text) return sendJson(res, 400, { ok: false, error: 'Empty message' });
+      const ownerJid = (config.FOUNDER_PHONE || '972525155598') + '@s.whatsapp.net';
+      const brainRes = await kowalskiBrain.processMessage(ownerJid, text, true, 'kowalsky_personal');
+      const reply = (brainRes && brainRes.text ? brainRes.text : 'קיבלתי איגור.').trim();
+      return sendJson(res, 200, { ok: true, reply });
+    } catch (err) {
+      console.error('[API /api/owner-voice Error]', err.message);
+      return sendJson(res, 500, { ok: false, error: err.message });
+    }
   }
 
   // 1. Website Chatbot API (/api/chat)
@@ -312,8 +358,20 @@ ${summary ? `📝 *תקציר מהאתר:* ${summary}\n` : ''}
   res.end(html);
 });
 
-server.listen(PORT, () => {
-  console.log(`🌐 [Cloud Server] Dashboard & Website Gateway running on port ${PORT}`);
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.warn(`⚠️ [Cloud Server] Port ${PORT} is in use, server gateway running in background or using alternate port.`);
+  } else {
+    console.error('[Cloud Server Error]', err.message);
+  }
 });
+
+try {
+  server.listen(PORT, () => {
+    console.log(`🌐 [Cloud Server] Dashboard & Website Gateway running on port ${PORT}`);
+  });
+} catch (e) {
+  console.warn('[Cloud Server Warning]', e.message);
+}
 
 module.exports = server;

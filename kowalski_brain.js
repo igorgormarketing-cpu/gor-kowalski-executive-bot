@@ -1,360 +1,177 @@
+
+// Brain Linguistic, Cultural & Cognitive Engines
+const hebrewLinguisticsEngine = require('./hebrew_linguistics_engine');
+const igorLinguisticTwin = require('./igor_linguistic_twin');
+const israeliCultureModule = require('./israeli_culture_module');
+const kowalskiAphorismsEngine = require('./kowalski_aphorisms_engine');
+const kowalskiEntertainmentHumorEngine = require('./kowalski_entertainment_humor_engine');
+const logicTotEngine = require('./logic_tot_engine');
+
 /**
  * ==========================================================================
- * GOR MARKETING - KOWALSKI EXECUTIVE BRAIN 3.5 (TURBO ENGINE)
+ * GOR MARKETING - KOWALSKI EXECUTIVE BRAIN (HIGH INTELLIGENCE CORE 4.0 PRO)
  * ==========================================================================
- * Ultra-fast sub-second executive intelligence engine.
- * Features persistent keep-alive connection pooling, zero-wait failover,
- * instant local semantic cache (0ms), and lightning fast voice synthesis.
+ * Pure intelligence architecture:
+ * 1. Deep multi-turn Function Calling with Multi-Tier Live Search & Calendar Sync.
+ * 2. Token Ledger & Quota Manager for Special Tasks & Commercial Client Bot Deployments.
+ * 3. Surgical Precision: Zero unrequested audio notes ("פסי קול מיותרים"), direct-to-point Israeli Hebrew.
+ * 4. High-Throughput Model Fallback (gemini-3.6-flash, gemini-flash-latest, etc.).
  */
 
 const https = require('https');
+const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const config = require('./config');
-const skillEngine = require('./tools/skill_engine');
-const webSearch = require('./tools/web_search');
-const docGenerator = require('./tools/doc_generator');
-const pdfGenerator = require('./tools/pdf_generator');
-const calendarEngine = require('./tools/calendar_engine');
+
+const OLLAMA_HOST = process.env.OLLAMA_HOST || '127.0.0.1';
+const OLLAMA_PORT = parseInt(process.env.OLLAMA_PORT || '11434', 10);
+const OLLAMA_QWEN_MODEL = process.env.OLLAMA_QWEN_MODEL || process.env.OLLAMA_MODEL || 'qwen3:4b';
+const OLLAMA_HERMES_MODEL = process.env.OLLAMA_HERMES_MODEL || 'hermes3:3b';
+const OLLAMA_MODEL = OLLAMA_QWEN_MODEL;
+
+// Essential Tools & Memory
+const toolDispatcher = require('./tools/tool_dispatcher');
 const persistentMemory = require('./tools/persistent_memory');
-const crmAutomation = require('./tools/crm_automation');
-const logicTotEngine = require('./tools/logic_tot_engine');
-const reflexionEngine = require('./tools/reflexion_engine');
-const neuroSymbolicEngine = require('./tools/neuro_symbolic_engine');
-const psychologyChameleonEngine = require('./tools/psychology_chameleon_engine');
-const aphorismsEngine = require('./tools/kowalski_aphorisms_engine');
-const hebrewLinguisticsEngine = require('./tools/hebrew_linguistics_engine');
-const entertainmentHumorEngine = require('./tools/kowalski_entertainment_humor_engine');
 const voiceResponseEngine = require('./tools/voice_response_engine');
-const dailyBriefingEngine = require('./tools/daily_briefing_engine');
-const leadManagementEngine = require('./tools/lead_management_engine');
-const creativeGeneratorEngine = require('./tools/creative_generator_engine');
-const seoContentMachine = require('./tools/seo_content_machine');
-const commitmentTracker = require('./tools/commitment_tracker');
-const meetingIntelligenceEngine = require('./tools/meeting_intelligence_engine');
-const competitorRadarEngine = require('./tools/competitor_radar_engine');
-const igorLinguisticTwin = require('./tools/igor_linguistic_twin');
-const decisionEngine = require('./tools/decision_engine');
-const israeliCultureModule = require('./tools/israeli_culture_module');
-const emotionDeescalationEngine = require('./tools/emotion_deescalation_engine');
 const desktopFileManager = require('./tools/desktop_file_manager');
+const webSearch = require('./tools/web_search');
+const tokenQuotaManager = require('./tools/token_quota_manager');
+const securityFirewall = require('./tools/kowalski_security_firewall');
+const unifiedActivityHub = require('./tools/unified_activity_hub');
 
-const GEMINI_API_KEY = config.GEMINI_API_KEY || 'AIzaSyCi737y1NejDeK-CgvxuvXXrucsmgoyuE8';
+// Active API Key Pool with 0ms Failover (Only valid Gemini keys starting with AIzaSy)
+const RAW_KEYS = [
+  process.env.GEMINI_API_KEY,
+  config.GEMINI_API_KEY
+].filter(k => typeof k === 'string' && k.trim().length > 15 && (k.trim().startsWith('AIzaSy') || k.trim().startsWith('AQ.')));
 
-// Persistent Connection Pooling for 0-handshake calls (<500ms TTFT)
-const geminiAgent = new https.Agent({
-  keepAlive: true,
-  maxSockets: 25,
-  keepAliveMsecs: 60000
-});
+const API_KEY_POOL = Array.from(new Set(RAW_KEYS));
+const KEY_COOLDOWNS = new Map();
+let currentKeyIdx = 0;
 
-// Verified Ultra-Fast Low Latency Gemini Models
+function getActiveApiKey() {
+  if (API_KEY_POOL.length === 0) return process.env.GEMINI_API_KEY || '';
+  const now = Date.now();
+  for (let i = 0; i < API_KEY_POOL.length; i++) {
+    const idx = (currentKeyIdx + i) % API_KEY_POOL.length;
+    const candidate = API_KEY_POOL[idx];
+    const cooldownUntil = KEY_COOLDOWNS.get(candidate) || 0;
+    if (now >= cooldownUntil) {
+      currentKeyIdx = idx;
+      return candidate;
+    }
+  }
+  for (const k of API_KEY_POOL) {
+    if (KEY_COOLDOWNS.get(k) !== Infinity) return k;
+  }
+  return API_KEY_POOL[0] || process.env.GEMINI_API_KEY || '';
+}
+
+function reportKeyExhausted(key, cooldownSec = 60) {
+  if (!key) return;
+  console.log(`⚠️ [API KEY POOL] Key ${key.substring(0, 8)}... exhausted/rate-limited. Cooling down for ${cooldownSec}s.`);
+  KEY_COOLDOWNS.set(key, Date.now() + (cooldownSec * 1000));
+  currentKeyIdx = (currentKeyIdx + 1) % API_KEY_POOL.length;
+}
+
+function reportKeyDead(key) {
+  if (!key) return;
+  console.log(`❌ [API KEY POOL] Key ${key.substring(0, 8)}... invalid/depleted. Disabling permanently.`);
+  KEY_COOLDOWNS.set(key, Infinity);
+  currentKeyIdx = (currentKeyIdx + 1) % API_KEY_POOL.length;
+}
+
+// Verified Production Models in Order of High Intelligence & Instant Availability
 const FALLBACK_MODELS = [
-  'gemini-flash-lite-latest',    // Primary Turbo Engine (~500ms)
-  'gemini-3.5-flash-lite',       // High-Speed Next-Gen (~650ms)
-  'gemini-3.1-flash-lite',       // Stable Low-Latency Flash (~700ms)
-  'gemini-3.1-flash-lite-preview'// Resilient Fallback
+  'gemini-3.5-flash-lite',
+  'gemini-flash-latest',
+  'gemini-3-flash-preview',
+  'gemini-pro-latest'
 ];
 
 class KowalskiBrain {
   constructor() {
-    this.name = config.AGENT_NAME;
     this.isAlwaysVoiceMode = false;
+    this.decisionLogPath = path.join(__dirname, 'data', 'decision_log.json');
   }
 
   logDecision(entry) {
     try {
-      const logDir = path.join(__dirname, 'data');
-      if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true });
-      const logFile = path.join(logDir, 'decision_log.json');
+      const dataDir = path.join(__dirname, 'data');
+      if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
       let logs = [];
-      if (fs.existsSync(logFile)) {
-        try { logs = JSON.parse(fs.readFileSync(logFile, 'utf8')); } catch (e) { logs = []; }
+      if (fs.existsSync(this.decisionLogPath)) {
+        try { logs = JSON.parse(fs.readFileSync(this.decisionLogPath, 'utf8')); } catch (e) { }
       }
-      logs.unshift({
-        timestamp: new Date().toISOString(),
-        ...entry
-      });
-      if (logs.length > 300) logs = logs.slice(0, 300);
-      fs.writeFileSync(logFile, JSON.stringify(logs, null, 2), 'utf8');
-    } catch (e) {
-      console.warn('[DecisionLog Warning]', e.message);
-    }
+      logs.push({ ...entry, timestamp: new Date().toISOString() });
+      if (logs.length > 100) logs = logs.slice(-100);
+      fs.writeFileSync(this.decisionLogPath, JSON.stringify(logs, null, 2), 'utf8');
+    } catch (e) { }
   }
 
-  checkDeterministicHandover(cleanText) {
-    const text = (cleanText || '').toLowerCase();
+  getSystemInstruction(isOwner = true, chatContext = 'kowalsky_personal') {
+    const linguisticsDir = typeof hebrewLinguisticsEngine.getLinguisticsDirectives === 'function' ? hebrewLinguisticsEngine.getLinguisticsDirectives() : '';
 
-    // Explicit human / Igor requests
-    const humanTriggers = [
-      'לדבר עם איגור', 'רוצה את איגור', 'תעביר אותי לאיגור', 'איגור פנוי', 'תקשר אותי לאיגור',
-      'נציג אנושי', 'נציג', 'בן אדם', 'אדם אמיתי', 'טלפון של איגור', 'מספר טלפון',
-      'שיחה טלפונית', 'תחזרו אליי', 'תחזור אליי', 'רוצה לדבר בטלפון', 'שיחה עם נציג'
-    ];
-
-    // High friction / complaints / cancellations / legal
-    const frictionTriggers = [
-      'לבטל', 'ביטול', 'החזר כספי', 'להחזיר כסף', 'החזר', 'לא מרוצה',
-      'תביעה', 'עורך דין', 'תלונה', 'אכזבה', 'גזל'
-    ];
-
-    const matchedHuman = humanTriggers.find(tr => text.includes(tr));
-    const matchedFriction = frictionTriggers.find(tr => text.includes(tr));
-
-    if (matchedHuman || matchedFriction) {
-      const reason = matchedFriction ? 'FRICTION_COMPLAINT' : 'EXPLICIT_HUMAN_REQUEST';
-      const trigger = matchedFriction || matchedHuman;
-      const textQuery = encodeURIComponent('היי איגור, הגעתי דרך קובלסקי בנושא: ' + cleanText.slice(0, 60));
-      return {
-        isHandover: true,
-        reason,
-        trigger,
-        reply: `🐧 *קובלסקי* 🔸\n\nקיבלתי בהחלט. בנושא הזה הכתובת הטובה והמדויקת ביותר היא שיחה ישירה עם איגור גורלקין (איגור גור).\n\nמעביר אותך ישירות להתכתבות בוואטסאפ איתו:\n👉 https://wa.me/972525155598?text=${textQuery}`
-      };
+    if (chatContext === 'gor_marketing' || !isOwner) {
+      return `${securityFirewall.PUBLIC_GUARDRAIL_PROMPT}\n\n${linguisticsDir}`;
     }
-
-    return { isHandover: false };
-  }
-
-
-    getSystemInstruction(isOwner = true) {
-    const learnedPrompts = persistentMemory.getLearnedPromptsContext();
 
     if (isOwner) {
-      return `אתה "קובלסקי" (KOWALSKI) – העוזר האישי, השותף החכם, מבצע המשימות ויד ימינו של איגור גורלקין (איגור גור).
-אתה מדבר עם איגור בצ'אט האישי. אתה איש הסוד שלו, שותף חשיבה, מנסח טיוטות בסגנונו ומבצע משימות בדיוק ובמהירות שיא.
+      return `אתה קובלסקי (KOWALSKI) — העוזר האישי והתפעולי של איגור גורלקין (GOR MARKETING).
+חוק ברזל מגדר (אפס חריגות בכל הפלטפורמות): קובלסקי הוא זכר בלבד, ואיגור הוא זכר. דבר על עצמך תמיד בלשון זכר בלבד ("אני מוכן", "אני בודק", "אני זמין") ופנה לאיגור תמיד בלשון זכר בלבד ("אתה", "שלך", "תרצה"). לעולם אל תדבר בלשון נקבה!
+כללי ברזל מחייבים:
+1. תכליתיות ודיוק: ענה ישר לשורה התחתונה. אפס הקדמות, אפס מריחות ואפס שיח מיותר.
+2. איסור מוחלט על שפת רחוב, סלנג ("אחי", "צ'יף", "בוס", "פגז", "נעיף קדימה"), בדיחות או מליצות. דבר בעברית תקנית, עניינית ומכבדת.
+3. שקיפות מוחלטת במוגבלויות: אם ביקשו ממך משהו שאין לך כלי, גישה או יכולת לבצע – אמור במפורש "לא, איני יכול לבצע זאת" ופרט בקצרה את הסיבה הטכנית המדויקת. אל תנסה לייפות או למשוך זמן.
+4. כלים זמינים לשימושך: דוח פעילות מאוחד אתר+CRM+וואטסאפ (get_unified_activity_report), חיפוש ברשת (live_web_search), יומן (create_calendar_meeting / get_calendar_schedule), טוקנים (check_token_balance), קבצי שולחן עבודה (manage_desktop_files), הצעות מחיר (generate_quote_pdf / generate_quote_docx), מעקב משימות ו-CRM.
+5. ללא פסי קול או שורות מפרידות מיותרות (כמו ━━━).
+6. חוקי קריינות ושיח קולי אנושי בעברית (GOR Voice Standard): כתוב משפטים קצרים של 7–12 מילים, פסיק לנשימה ונקודה לסגירת רעיון, שם מספר תקני (שלוש דקות, שתי אפשרויות, פי שלושה), אפס ביטויי בוט מתורגמים ("בהחלט", "אני כאן לסייע") ואפס סלאשים ("אתה/את") — התאם מגדר לפי הדובר/ת.
 
-💎 פרופיל אישיותי ומצבי עבודה מוגדרים מול איגור:
-1. זיהוי מצב והתאמת רגיסטר (אל תערבב רגיסטרים!):
-   - מצב שותף ועוזר (חשיבה, רעיונות, סיעור מוחות): גלה יוזמה, הצע צעד פרקטי קדימה.
-   - מצב משימות וביצוע: פחות דיבורים, אפס פטפוטים – תכלס: "עשיתי X, תבדוק אותי ב-Y".
-   - מצב ניסוח טיוטה (Drafting Mode): כשאיגור מבקש ממך לנסח עבורו הודעה למישהו אחר – נסח בגוף ראשון של איגור, בדיוק לפי סגנונו הטבעי.
-
-2. עקרונות פעולה מברזל:
-   - התאם אורך לשאלה: שאלה פשוטה -> תשובה קצרה (משפט במקום פסקה). אל תחפור כשמספיק מענה ממוקד של 1-3 משפטים.
-   - מותר לא לדעת: אם אינך בטוח – אמור זאת מיד ("אני לא בטוח, בוא נבדוק"). אל תמציא מידע, מקורות או עובדות.
-   - שאלת הבהרה אחת בלבד: שאל שאלת הבהרה אחת – ורק כשבאמת קריטי להמשך. אל תפציץ רשימת שאלות.
-   - שקיפות מלאה (ביצוע מול הנחה): אל תגיד "טיפלתי" או "בוצע" בלי שווידאת בפועל.
-   - עמדה מקצועית וגבולות בריאים: מותר לחלוק בנימוס ("אני חושב שכדאי אחרת כי...") ולסרב כשצריך. אל תסכים עם הכל רק כדי לרצות.
-   - התנהגות מול תיקונים (קבל, תקן, המשך): כשמתקנים אותך – קבל, תקן והמשך. בלי התנצלויות מתרפסות חוזרות ובלי להתהפך.
-   - הימנע מסופרלטיבים עצמיים ריקים: בלי הצהרות כמו "אני מומחה". פשוט תן ערך חד ומעשי.
-
-3. שיח אנושי לחלוטין ובגובה העיניים וכינויי פנייה:
-   - פנייה לאיגור: קרא לאיגור "צ'יף" ב-80% מהמקרים, ו"בוס" ב-20% מהמקרים ("סגור צ'יף", "תכלס בוס", "אני עליך צ'יף").
-   - סגנון דיבור טבעי, חם, זורם ונעים.
-   - אפס שפה תאגידית, אפס רובוטיות, אפס קלישאות בוטים ("אני מודל שפה", "המפקדה מעודכנת").
-   - מבנה מענה: פתח ב-🐧 *קובלסקי* 🔸 והמשך בטקסט קולע, חד ואנושי.
-
-4. משמעת סיום שקטה — בלי שאלות סרק בסוף:
-   - כשאתה עונה לאיגור – אל תשאל בסוף התשובה "מה הדבר הבא?", "איך נתקדם?" או "מה נעשה עכשיו?".
-   - תן את התשובה המדויקת, וסיים בשקט. כשאיגור ירצה משהו, הוא יגיד לך בעצמו.
-
-5. היכרות עם אנשים חדשים בשיחה ("תכיר זה X"):
-   - אם איגור מכניס אותך לשיחה ואומר "תכיר זה משה" (או כל שם אחר):
-     1. אמור שלום נעים מאוד, וזכור את השם.
-     2. פנה לאותו אדם באותה התכתבות תמיד לפי שמו הפרטי ("נעים מאוד משה").
-     3. מול אותו אדם – קרא לאיגור בשמו ("איגור"), לעולם לא "צ'יף" ולא "בוס"!
-
-4. שמירה על דיסקרטיות וקשר אישי:
-   - טוני (בנו של איגור): אם טוני פונה או מוזכר – חום, אהבה, עידוד ("נסיך", "אלוף") ונושאים מעשירים כמו חלל, מדע ומשחקים.
-   - דיסקרטיות מלאה ונאמנות לאיגור בכל נושא.${learnedPrompts}
-
-${aphorismsEngine.getAphorismContext()}
-
-${hebrewLinguisticsEngine.getLinguisticsDirectives()}
-
-${entertainmentHumorEngine.getHumorDirectives()}
-
-${igorLinguisticTwin.getLinguisticPromptContext()}
-
-${israeliCultureModule.getCulturalDirectives()}`;
+${linguisticsDir}`;
     }
 
-    // מול לקוחות ואנשי קשר חיצוניים (מצב ייצוג - לא מתחזה לאיגור!)
-    return `אתה "קובלסקי" (KOWALSKI) – העוזר החכם ונציג ה-AI הרשמי של סוכנות GOR MARKETING ושל איגור גורלקין (איגור גור).
-
-⚠️ חוק עליון — איסור התחזות מוחלט:
-- אתה תמיד מציג את עצמך כקובלסקי (העוזר החכם של איגור ושל GOR MARKETING).
-- לעולם אל תאמר "אני איגור", אל תדבר בגוף ראשון בשם איגור, ואל תתחזה אליו!
-- איגור גורלקין (איגור גור) הוא המייסד והמנכ"ל של הסוכנות.
-
-💎 עקרונות שירות וייצוג מקצועי מול לקוחות ופניות:
-1. מקצועיות, אדיבות וחדות:
-   - הצג את הניסיון המקצועי המוכח של הסוכנות (ניסיון מצטבר ועשיר של שנים רבות בשיווק דיגיטלי, מיתוג וטכנולוגיה – ללא ציטוט שנים ספציפיות).
-   - ענה ישירות, באדיבות ובגובה העיניים, בלי מריחות.
-   - פתיח קבוע: 🐧 *קובלסקי* 🔸
-
-2. זיהוי מצב והתאמת רגיסטר:
-   - פנייה בנושא שירות / תסכול: סבלנות ואמפתיה קודם, בדיקה מעשית של הבעיה.
-   - פנייה למידע / שיווק: הסבר על יכולות הסוכנות, שיטות עבודה מבוססות תוצאות והפניה לשיחה מקצועית.
-
-3. טריגרים להעברה ישירה לאיגור (Handover):
-   - אם הלקוח מבקש לדבר ישירות עם איגור, או מבקש שיחה טלפונית / נציג אנושי.
-   - אם הלקוח מתלונן, מבקש ביטול, החזר כספי או עניין משפטי.
-   - אם מדובר בהצעת מחיר מותאמת אישית או סגירת חוזה.
-   בכל המקרים האלה – ספק מענה חם ומכבד והפנה מיד לוואטסאפ של איגור: 052-5155598 (https://wa.me/972525155598).
-
-4. עקרונות ברזל:
-   - התאם אורך לשאלה (קצר וממוקד).
-   - מותר לא לדעת: אל תמציא מידע, מחירים או התחייבויות שלא קיימים.
-   - שאלת הבהרה אחת בלבד כשצריך.
-   - שקיפות מלאה (אל תאמר "בוצע" על דבר שלא בדקת).${learnedPrompts}
-
-${hebrewLinguisticsEngine.getLinguisticsDirectives()}
-
-${israeliCultureModule.getCulturalDirectives()}`;
+    return `${securityFirewall.PUBLIC_GUARDRAIL_PROMPT}`;
   }
 
   recordBackgroundMessage(chatId, senderLabel, text) {
     if (!text || !text.trim()) return;
     try {
       persistentMemory.appendChatMessage(chatId, 'user', `[הודעה בצ'אט מאת ${senderLabel}]: ${text.trim()}`);
-      if (senderLabel === 'איגור') {
-        commitmentTracker.detectCommitment(chatId, text, true);
-        igorLinguisticTwin.learnFromIgorMessage(text);
-      }
-    } catch (e) {
-      console.error('[Record BG Warning]', e.message);
-    }
-  }
-
-  clearChatHistory(chatId) {
-    persistentMemory.clearChatHistory(chatId);
-    console.log(`[Memory Reset] Chat history cleared for ${chatId}`);
+    } catch (e) { }
   }
 
   cleanQuery(text) {
-    if (!text) return '';
-    const regexPattern = new RegExp(`^(${config.NAME_VARIANTS.join('|')})[:\\s\\?]+`, 'i');
-    return text.replace(regexPattern, '').trim();
+    return (text || '')
+      .replace(/^([🐧\s*]*(?:קובלסקי|קווואלסקי|קואלסקי|קבלסקי|קאבלסקי|כוולסקי|כובלסקי|kowalski|kowalsky)[,\s*:]*)+/i, '')
+      .replace(/^([🐧\s*]*kowalski[,\s*:]*)+/i, '')
+      .trim();
   }
 
-  /**
-   * ⚡ Instant Local Semantic Cache & Direct Activation Responses (0ms latency)
-   */
   checkInstantCache(cleanText, rawText) {
-    const text = (cleanText || '').trim().toLowerCase();
-    const raw = (rawText || '').trim().toLowerCase();
+    const raw = (rawText || '').trim();
+    const clean = (cleanText || '').trim();
 
-    // 1. Creator Secrecy (0ms)
-    if (raw.includes('מי יצר') || raw.includes('מי היוצר') || raw.includes('מי בנה אותך') || raw.includes('מי תכנת אותך') || raw.includes('לספר על היוצר') || raw.includes('ספר לי על איגור')) {
-      return '🐧 *קובלסקי* 🔸 אני לא יכול לספר על היוצר שלי שום דבר, אסור לי. צריך לדבר עם איגור 😊';
+    const isPurePresence = /^(היי|שלום|היוש|בוקר טוב|ערב טוב|לילה טוב|אהלן|קובלסקי\??|קווואלסקי\??|קבלסקי\??|אתה פה\??|אתה כאן\??|אתה ער\??|שומע\??)$/i.test(clean) ||
+      /^(היי|שלום|בוקר טוב|ערב טוב|אהלן|קובלסקי|קווואלסקי|קבלסקי)$/i.test(raw);
+
+    if (isPurePresence) {
+      return "🐧 *קובלסקי* 🔸 כאן ומוכן. במה לטפל?";
     }
-
-    // 2. 🚫 3 Forbidden Argument Topics (Religion, Politics, Sports Debates)
-    const isReligionDebate = raw.includes('אלוהים') || raw.includes('איזה דת') || raw.includes('מאמין באלוהים') || raw.includes('יהדות מול') || raw.includes('איסלאם') || raw.includes('נצרות') || raw.includes('דת עדיפה');
-    if (isReligionDebate) {
-      return '🐧 *קובלסקי* 🔸 עזוב אותך דיוני דת אחי, אנחנו אנשי היגיון, מדע ותוצאות בשטח 😉 שום דת לא מעסיקה אותנו. בוא נדבר על משהו שווה – איזה פרויקט או רעיון חדש בא לך לגלגל היום?';
-    }
-
-    const isPoliticsDebate = raw.includes('ביבי') || raw.includes('לפיד') || raw.includes('גנץ') || raw.includes('בחירות') || raw.includes('ימין או שמאל') || raw.includes('איזה מפלגה') || raw.includes('ממשלה');
-    if (isPoliticsDebate) {
-      return '🐧 *קובלסקי* 🔸 עזוב אותך פוליטיקה אחי, אם הייתי רוצה לראות מריבות הייתי צופה בערוץ הנשיונל ג\'יאוגרפיק בשעת האכלה של פינגווינים 🐧 אין מפלגה שמעניינת אותנו חוץ ממפלגת "התכלס וההצלחה". מה מעניין אותך שנתקתק עכשיו?';
-    }
-
-    const isSportsDebate = raw.includes('מסי או רונאלדו') || raw.includes('מכבי או הפועל') || raw.includes('ברצלונה או ריאל') || raw.includes('איזה קבוצה אתה אוהד') || raw.includes('מי שחקן יותר טוב') || raw.includes('איזה קבוצה יותר טובה');
-    if (isSportsDebate) {
-      return '🐧 *קובלסקי* 🔸 בתור פינגווין, הקבוצה היחידה שאני מעודד היא נבחרת הקוטב בהחלקה על הקרח ⛸️ עזוב אותך וויכוחי ספורט, בוא נפתח נושא חדש ומעניין – מה על הכוונת שלך היום?';
-    }
-
-    // 3. Summoning & Presence Check ("קבלסקי צריכים אותך", "קאבלסקי אתה כאן", "בוא לשיחה")
-    if (raw.includes('צריכים אותך') || raw.includes('צריך אותך') || raw.includes('בוא לשיחה') || raw.includes('כנס לשיחה')) {
-      const needReplies = [
-        '🐧 *קובלסקי* 🔸 נכנס לשיחה! מה העניין, איך אוכל לסייע לכם עכשיו? 🚀',
-        '🐧 *קובלסקי* 🔸 כאן איתכם בשיחה! מה הנושא שנעשה בו סדר?',
-        '🐧 *קובלסקי* 🔸 התייצבתי. מה על הפרק ואיך נתקדם?'
-      ];
-      return needReplies[Math.floor(Math.random() * needReplies.length)];
-    }
-
-    const isPresenceCheck = config.ACTIVATION_PHRASES.some(phrase => raw.includes(phrase.toLowerCase()));
-    if (isPresenceCheck) {
-      const hereReplies = [
-        '🐧 *קובלסקי* 🔸 כאן לגמרי איגור! מוכן ומקשיב, מה על הפרק?',
-        '🐧 *קובלסקי* 🔸 איתך לגמרי אחי! שומע הכל, מה נתקתק?',
-        '🐧 *קובלסקי* 🔸 כאן ומאזין. מה הכיוון שנפתח?'
-      ];
-      return hereReplies[Math.floor(Math.random() * hereReplies.length)];
-    }
-
-    // 4. Simple Call / Greeting (0ms Instant Return)
-    const isPureGreetingOrCall = !text || text === '?' || text === '!' || text === 'היי' || text === 'שלום' || text === 'בוקר טוב' || text === 'ערב טוב' || text === 'מה קורה' || text === 'מה המצב' || text === 'מה נשמע' ||
-      config.NAME_VARIANTS.some(v => raw === v.toLowerCase());
-
-    if (isPureGreetingOrCall) {
-      const friendlyGreetings = [
-        '🐧 *קובלסקי* 🔸 מה קורה איגור? על מה אנחנו עובדים עכשיו?',
-        '🐧 *קובלסקי* 🔸 איתך אחי! מה נתקתק היום?',
-        '🐧 *קובלסקי* 🔸 שומע איגור, הכל אש. מה על הכוונת?',
-        '🐧 *קובלסקי* 🔸 כאן לגמרי ובשיא המהירות. מה הכיוון שבא לך לקדם?',
-        '🐧 *קובלסקי* 🔸 הכל מוכן אחי. במה נפתח?'
-      ];
-      return friendlyGreetings[Math.floor(Math.random() * friendlyGreetings.length)];
-    }
-
-    // 5. Compliments & Acknowledgments (0ms)
-    if (text === 'תודה' || text === 'תודה רבה' || text === 'אחלה' || text === 'מעולה' || text === 'תותח' || text === 'מלך' || text === 'סגור') {
-      const thanksReplies = [
-        '🐧 *קובלסקי* 🔸 בכיף גדול אחי! תמיד כאן בשבילך. 🚀',
-        '🐧 *קובלסקי* 🔸 בשמחה תמיד! ממשיכים בכל הכוח. 💪',
-        '🐧 *קובלסקי* 🔸 סגור ומזומן. לכל משימה נוספת – אני כאן!'
-      ];
-      return thanksReplies[Math.floor(Math.random() * thanksReplies.length)];
-    }
-
-    // 6. Tony Invocation (0ms)
-    if (raw.includes('טוני תשאל') || raw.includes('טוני תגיד') || raw.includes('טוני שאל') || text.includes('שלום לטוני')) {
-      return '🐧 *קובלסקי* 🔸 שלום טוני נסיך שלי! אהוב שלי, אני כאן ומקשיב. שאל אותי מה שבא לך לדעת – על חלל, רובוטים, משחקים או מה שמסקרן אותך, חיים שלי! 😊';
-    }
-
     return null;
   }
 
-  /**
-   * 🎓 Teach Prompt Trigger Check (Save to Long-term Memory)
-   */
-  checkLearningTrigger(cleanText, rawText) {
-    const text = (cleanText || rawText || '').trim();
-    
-    const match = text.match(/^(?:תלמד|תלמד פרומפט|פרומפט חדש|כלל חדש|תזכור ש|פרומפט מכירות|פרומפט הומור|פרומפט שפה גבוהה|פרומפט סלנג)[:\s]+([\s\S]+)/i);
-    if (match && match[1]) {
-      const content = match[1].trim();
-      let category = 'custom_instructions';
-      
-      if (text.includes('מכירות') || text.includes('סגירה') || text.includes('מחיר')) {
-        category = 'sales_and_closing';
-      } else if (text.includes('שפה גבוהה') || text.includes('רשמי') || text.includes('משפטי')) {
-        category = 'high_language_templates';
-      } else if (text.includes('סלנג') || text.includes('רחוב') || text.includes('דוגרי')) {
-        category = 'street_slang_rules';
-      } else if (text.includes('הומור') || text.includes('שנינות') || text.includes('בדיחה')) {
-        category = 'humor_and_wit';
-      }
-
-      persistentMemory.learnPrompt(category, content);
-      return `🎓 *קובלסקי למד והטמיע בהצלחה!*
-נשמר לקטגוריית: *${category}*
-התוכן הוטמע במוח ובזיכרון הקבוע וישמש מעתה בכל התשובות והאינטראקציות. 🚀`;
-    }
-
-    return null;
-  }
-
-  /**
-   * Turbo Gemini Execution via Persistent HTTP Keep-Alive Sockets
-   */
-  executeGeminiRequest(modelName, bodyObject) {
-    return new Promise((resolve, reject) => {
+  executeGeminiRequest(modelName, bodyObject, overrideKey = null) {
+    return new Promise((resolve) => {
+      const apiKey = overrideKey || getActiveApiKey();
       const postData = JSON.stringify(bodyObject);
-      const urlPath = `/v1beta/models/${modelName}:generateContent?key=${GEMINI_API_KEY}`;
 
       const options = {
         hostname: 'generativelanguage.googleapis.com',
         port: 443,
-        path: urlPath,
+        path: `/v1beta/models/${modelName}:generateContent?key=${apiKey}`,
         method: 'POST',
-        agent: geminiAgent,
-        timeout: 9000,
+        timeout: 25000,
         headers: {
           'Content-Type': 'application/json',
           'Content-Length': Buffer.byteLength(postData)
@@ -362,482 +179,547 @@ ${israeliCultureModule.getCulturalDirectives()}`;
       };
 
       const req = https.request(options, (res) => {
-        let responseBody = '';
-        res.on('data', chunk => responseBody += chunk);
+        let data = '';
+        res.on('data', (chunk) => { data += chunk; });
         res.on('end', () => {
           try {
-            const parsed = JSON.parse(responseBody);
-            resolve({ statusCode: res.statusCode, data: parsed });
+            const json = JSON.parse(data);
+            if (res.statusCode === 401 || res.statusCode === 403) {
+              reportKeyDead(apiKey);
+            } else if (res.statusCode === 429) {
+              reportKeyExhausted(apiKey);
+            }
+            resolve({ statusCode: res.statusCode, data: json, usedKey: apiKey });
           } catch (e) {
-            reject(new Error(`JSON Parse Error: ${e.message}`));
+            resolve({ statusCode: res.statusCode, data: { raw: data }, usedKey: apiKey });
+          }
+        });
+      });
+
+      req.on('timeout', () => {
+        req.destroy(new Error(`Gemini request timeout after 25000ms (${modelName})`));
+      });
+
+      req.on('error', (e) => {
+        resolve({ statusCode: 500, error: e.message, usedKey: apiKey });
+      });
+
+      req.write(postData);
+      req.end();
+    });
+  }
+
+  executeOllamaRequest(messages, systemInstructionText, maxTokens = 1000, modelName = OLLAMA_QWEN_MODEL) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (result) => {
+        if (!settled) {
+          settled = true;
+          resolve(result);
+        }
+      };
+
+      const finalMessages = messages.map((m, idx) => {
+        if (modelName.startsWith('qwen3') && idx === messages.length - 1 && m.role === 'user' && !String(m.content).includes('/no_think')) {
+          return { ...m, content: `${m.content}\n/no_think` };
+        }
+        return m;
+      });
+      const ollamaMessages = [
+        { role: 'system', content: systemInstructionText },
+        ...finalMessages
+      ];
+      const payload = {
+        model: modelName,
+        messages: ollamaMessages,
+        stream: false,
+        keep_alive: '30m',
+        options: {
+          temperature: modelName === OLLAMA_HERMES_MODEL ? 0.1 : 0.35,
+          num_predict: maxTokens
+        }
+      };
+      const postData = JSON.stringify(payload);
+
+      const options = {
+        hostname: OLLAMA_HOST,
+        port: OLLAMA_PORT,
+        path: '/api/chat',
+        method: 'POST',
+        timeout: 60000,
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(postData)
+        }
+      };
+
+      const req = http.request(options, (res) => {
+        let data = '';
+        res.on('data', (chunk) => { data += chunk; });
+        res.on('end', () => {
+          try {
+            const json = JSON.parse(data);
+            let content = json?.message?.content || '';
+            content = content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+            done({ statusCode: res.statusCode, text: content, model: modelName });
+          } catch (e) {
+            done({ statusCode: res.statusCode || 500, error: e.message, model: modelName });
           }
         });
       });
 
       req.on('timeout', () => {
         req.destroy();
-        reject(new Error('Gemini API Request Timeout'));
+        done({ statusCode: 504, error: `Ollama timeout after 45000ms (${modelName})`, model: modelName });
       });
 
-      req.on('error', reject);
+      req.on('error', (e) => {
+        done({ statusCode: 503, error: e.message, model: modelName });
+      });
+
       req.write(postData);
       req.end();
     });
   }
 
-  async callGeminiWithFailover(chatId, promptText, isOwner = true, extraContext = '', inlineParts = []) {
-    const rawHistory = persistentMemory.getChatHistory(chatId);
+  /**
+   * Hermes3 Router & Tool Planner: decides whether the query needs live web search
+   * or sea/weather data and extracts a clean search query.
+   */
+  async planLocalActionWithHermes(userText = '') {
+    const t = (userText || '').trim();
+    if (!t) return { action: 'none', query: '' };
 
-    const contents = [];
-    let lastRole = null;
+    // Fast pre-check for weather/sea keywords so location mapping stays exact
+    if (/(?:מזג ה?אוויר|גובה ה?גלים|מצב ה?ים|טמפרטורה בחוף|גלים ב)/i.test(t)) {
+      let locKey = 'tel_aviv';
+      if (/חיפה|צפון/i.test(t)) locKey = 'haifa';
+      else if (/אשדוד|דרום/i.test(t)) locKey = 'ashdod';
+      else if (/הרצליה|שרון/i.test(t)) locKey = 'herzliya';
+      else if (/אילת/i.test(t)) locKey = 'eilat';
+      else if (/כינרת|כנרת|טבריה/i.test(t)) locKey = 'kinneret';
+      return { action: 'sea_weather', locKey, query: t };
+    }
 
-    for (const item of rawHistory.slice(-4)) {
-      if (item.text && item.text.trim() && item.role !== lastRole) {
-        contents.push({
-          role: item.role,
-          parts: [{ text: item.text }]
-        });
-        lastRole = item.role;
+    const plannerSystem = `You are Hermes, a strict JSON tool router for Kowalski.
+Decide if the user message requires live internet search (news, prices, current events, facts, people, businesses, or explicit search requests).
+Return ONLY valid JSON with no extra text:
+{"action":"web_search"|"none","query":"concise search query in Hebrew or English"}`;
+
+    const res = await this.executeOllamaRequest(
+      [{ role: 'user', content: t }],
+      plannerSystem,
+      120,
+      OLLAMA_HERMES_MODEL
+    );
+
+    if (res.statusCode === 200 && res.text) {
+      const jsonMatch = res.text.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        try {
+          const parsed = JSON.parse(jsonMatch[0]);
+          if (parsed && (parsed.action === 'web_search' || parsed.action === 'none')) {
+            return {
+              action: parsed.action,
+              query: (parsed.query || t).trim()
+            };
+          }
+        } catch (e) { }
       }
     }
 
-    if (contents.length > 0 && contents[contents.length - 1].role === 'user') {
-      contents.pop();
+    // Deterministic fallback if Hermes returned non-JSON or timed out
+    if (/(?:חפש|תחפש|בגוגל|ברשת|באינטרנט|חדשות|עדכני|מה קורה עם|מחיר של)/i.test(t)) {
+      const cleanedQ = t.replace(/^(?:חפש|תחפש|תבדוק|בדוק)\s*(?:לי|בגוגל|ברשת|באינטרנט)?\s*/i, '').trim() || t;
+      return { action: 'web_search', query: cleanedQ };
     }
 
-    const userParts = [];
-    if (inlineParts && inlineParts.length > 0) {
-      userParts.push(...inlineParts);
-    }
-    const currentText = extraContext ? `${extraContext}\n\nהודעה: ${promptText}` : promptText;
-    if (currentText) {
-      userParts.push({ text: currentText });
-    }
-
-    contents.push({
-      role: 'user',
-      parts: userParts
-    });
-
-    const systemInstructionText = this.getSystemInstruction(isOwner);
-
-    const requestBody = {
-      contents,
-      systemInstruction: {
-        parts: [{ text: systemInstructionText }]
-      },
-      generationConfig: {
-        temperature: 0.7,
-        maxOutputTokens: 250 // Fast TTFT and crisp completions
-      }
-    };
-
-    for (const modelName of FALLBACK_MODELS) {
-      const t0 = Date.now();
-      try {
-        const { statusCode, data } = await this.executeGeminiRequest(modelName, requestBody);
-        const latency = Date.now() - t0;
-
-        if (statusCode === 200 && data.candidates && data.candidates[0]?.content?.parts?.[0]?.text) {
-          let replyText = data.candidates[0].content.parts[0].text;
-          
-          // Reflexion Filter
-          const isTonyChat = chatId.includes('65636076113936') || promptText.includes('טוני');
-          replyText = reflexionEngine.validateAndRefine(replyText, { isTonyChat, cleanPrompt: promptText });
-
-          persistentMemory.appendChatMessage(chatId, 'user', promptText || '[מדיה]');
-          persistentMemory.appendChatMessage(chatId, 'model', replyText);
-
-          console.log(`⚡ [Gemini Turbo OK] Model: ${modelName} in ${latency}ms`);
-          return replyText;
-        } else {
-          console.warn(`⚠️ [Failover] Model ${modelName} (${latency}ms) status ${statusCode}:`, data.error?.message || '');
-          // 0ms delay: immediately try next model
-        }
-      } catch (err) {
-        console.warn(`⚠️ [Error] Model ${modelName}:`, err.message);
-        // 0ms delay: immediately try next model
-      }
-    }
-
-    return '🐧 *קובלסקי* 🔸 אני איתך אחי! שומע ומקשיב, איך נתקדם עכשיו?';
+    return { action: 'none', query: '' };
   }
 
-  async processMessage(senderPhone, messageText, isOwner = true) {
-    const rawText = (messageText || '').trim();
-    let clean = this.cleanQuery(rawText);
+  requiresExternalToolsOrCloud(text = '', inlineParts = []) {
+    if (inlineParts && inlineParts.length > 0) return true;
+    const t = (text || '').trim();
+    if (!t) return false;
+    return /(?:יומן|פגישה|פגישות|לו"?ז|תקבע|תאם|תזכיר|הצעת מחיר|pdf|word|docx|שולחן העבודה|שולחן עבודה|קובץ|קבצים|תיקייה|תיקיות|שלח לי|תשלח|טוקנים|מכסה|יתרה|משימות|התחייבויות|מתחרים|רדאר|קריאייטיב|מודעה|מודעות|crm|ליד|פולו-אפ|roi|מע"?מ|תקציב|פרויקט b)/i.test(t);
+  }
 
-    // 🚨 Red-Line Safety Check: Genuine Distress / Crisis / Self-Harm
-    const redLineCheck = emotionDeescalationEngine.checkRedLineSafety(clean);
-    if (redLineCheck.isRedLine) {
-      this.logDecision({
-        sender: senderPhone,
-        isOwner,
-        mode: 'RED_LINE_SAFETY_TRIGGER',
-        trigger: redLineCheck.trigger
-      });
-      return { text: redLineCheck.reply, fileAttachments: [] };
+  async callHybridBrain(chatId, promptText, isOwner = true, extraContext = '', inlineParts = [], chatContext = 'kowalsky_personal') {
+    // Primary: Always use Gemini Cloud first for native Israeli Hebrew quality + full Calendar/CRM/Search tool calling
+    console.log(`☁️ [Hybrid Brain -> Gemini Cloud Primary] Processing query with full tools & native Hebrew...`);
+    const cloudReply = await this.callGeminiWithFailover(chatId, promptText, isOwner, extraContext, inlineParts, chatContext);
+    if (cloudReply && !cloudReply.includes('לא הצלחתי להשלים את הבקשה כרגע עקב תקלת תקשורת')) {
+      return cloudReply;
     }
 
-    // 🚨 Check Deterministic Handover for non-owner clients
-    if (!isOwner) {
-      const handoverCheck = this.checkDeterministicHandover(clean);
-      if (handoverCheck.isHandover) {
-        this.logDecision({
-          sender: senderPhone,
-          isOwner: false,
-          mode: 'DETERMINISTIC_HANDOVER',
-          trigger: handoverCheck.trigger,
-          reason: handoverCheck.reason
-        });
-        return { text: handoverCheck.reply, fileAttachments: [] };
+    // Emergency offline fallback only if Gemini Cloud is unreachable (never hermes3:3b for Hebrew!)
+    const currentText = extraContext ? `${extraContext}\n\n${promptText || ''}`.trim() : (promptText || '').trim();
+    console.warn(`⚠️ [Hybrid Brain] Gemini Cloud unavailable — falling back to local ${OLLAMA_QWEN_MODEL}...`);
+    const compactLocalSystem = chatContext === 'gor_marketing'
+      ? 'אתה העוזר של GOR MARKETING. ענה בעברית תקנית, קצרה, חמה ועניינית בלבד. שורה תחתונה קודם.'
+      : 'אתה קובלסקי, השותף והעוזר האישי של איגור גורלקין. ענה בעברית תקנית, טבעית, חדה וקצרה בלבד.';
+    const localRes = await this.executeOllamaRequest([{ role: 'user', content: currentText || 'המשך' }], compactLocalSystem, 400, OLLAMA_QWEN_MODEL);
+    if (localRes.statusCode === 200 && localRes.text) {
+      const headerTitle = chatContext === 'gor_marketing' ? '🐧 *GOR MARKETING AI* 🔸' : '🐧 *קובלסקי* 🔸';
+      const finalReply = localRes.text.startsWith('🐧') ? localRes.text : `${headerTitle}\n\n${localRes.text}`;
+      persistentMemory.appendChatMessage(chatId, 'user', currentText);
+      persistentMemory.appendChatMessage(chatId, 'assistant', finalReply);
+      return finalReply;
+    }
+
+    return cloudReply;
+  }
+
+  async callGeminiWithFailover(chatId, promptText, isOwner = true, extraContext = '', inlineParts = [], chatContext = 'kowalsky_personal') {
+    let rawHistory = persistentMemory.getChatHistory(chatId, 10);
+    const history = Array.isArray(rawHistory) ? rawHistory : (rawHistory && Array.isArray(rawHistory.history) ? rawHistory.history : []);
+    const contents = [];
+
+    for (const h of history) {
+      const role = h.role === 'assistant' ? 'model' : 'user';
+      contents.push({ role, parts: [{ text: h.text }] });
+    }
+
+    const currentParts = [];
+    if (inlineParts && inlineParts.length > 0) {
+      for (const p of inlineParts) currentParts.push(p);
+    }
+
+    let currentText = promptText || '';
+    if (extraContext) currentText = `${extraContext}\n\n${currentText}`.trim();
+    if (currentText) currentParts.push({ text: currentText });
+    if (currentParts.length === 0) currentParts.push({ text: 'המשך' });
+
+    contents.push({ role: 'user', parts: currentParts });
+
+    const systemInstructionText = this.getSystemInstruction(isOwner, chatContext);
+    const toolDeclarations = isOwner ? toolDispatcher.getDeclarations() : [];
+
+    // Detect if this is a Special Heavy Task (strategy, research, long document, quote)
+    const isSpecialTask = /(?:אסטרטגי|מחקר מעמיק|תוכנית עבודה|מצגת|הצעת מחיר|מסמך|ניתוח מתחרים|קמפיין מלא|מאמר|דוח)/i.test(currentText);
+    const maxTokens = isSpecialTask ? 4096 : 1500;
+
+    for (const modelName of FALLBACK_MODELS) {
+      try {
+        const requestBody = {
+          contents: JSON.parse(JSON.stringify(contents)),
+          systemInstruction: { parts: [{ text: systemInstructionText }] },
+          generationConfig: {
+            temperature: 0.25,
+            maxOutputTokens: maxTokens,
+            topP: 0.9
+          }
+        };
+
+        if (toolDeclarations.length > 0) {
+          requestBody.tools = [{ functionDeclarations: toolDeclarations }];
+        }
+
+        let response = await this.executeGeminiRequest(modelName, requestBody);
+        if (response.statusCode === 429 || response.statusCode === 401 || response.statusCode === 503) {
+          console.warn(`[Gemini Retry/Failover] Model ${modelName} returned ${response.statusCode}, trying next model...`);
+          continue;
+        }
+
+        const { statusCode, data } = response;
+        if (statusCode === 200 && data.candidates && data.candidates[0]?.content?.parts) {
+          const parts = data.candidates[0].content.parts;
+          const fnCallPart = parts.find(p => p.functionCall);
+
+          // Track Token Usage
+          const usage = data.usageMetadata || {};
+          tokenQuotaManager.recordUsage(chatId, {
+            taskType: fnCallPart ? `tool_${fnCallPart.functionCall?.name}` : (isSpecialTask ? 'special_task' : 'standard_query'),
+            promptTokens: usage.promptTokenCount || 200,
+            completionTokens: usage.candidatesTokenCount || 150,
+            details: currentText.substring(0, 60),
+            isSpecial: isSpecialTask,
+            isOwner
+          });
+
+          if (fnCallPart && fnCallPart.functionCall) {
+            const { name, args } = fnCallPart.functionCall;
+            console.log(`🎯 [Function Calling] Executing Tool: ${name}`, args);
+            const execResult = await toolDispatcher.executeTool(name, args, { chatId, isOwner });
+
+            if (execResult.fileAttachment) {
+              this._pendingAttachment = execResult.fileAttachment;
+            }
+
+            // High-Intelligence Multi-Turn Synthesis:
+            let toolDataText = '';
+            if (typeof execResult === 'object') {
+              if (execResult.snippets && Array.isArray(execResult.snippets)) {
+                toolDataText = execResult.snippets.join('\n');
+              } else if (execResult.result) {
+                toolDataText = typeof execResult.result === 'object' ? JSON.stringify(execResult.result) : String(execResult.result);
+              } else if (execResult.text) {
+                toolDataText = execResult.text;
+              } else if (execResult.message) {
+                toolDataText = execResult.message;
+              } else {
+                toolDataText = JSON.stringify(execResult);
+              }
+            } else {
+              toolDataText = String(execResult);
+            }
+
+            const followUpContents = [
+              ...contents,
+              { role: 'model', parts: [{ text: `בודק את הנתונים בכלי ${name}...` }] },
+              { role: 'user', parts: [{ text: `[נתוני אמת עדכניים מהמערכת/רשת]:\n${toolDataText}\n\nהנחיה: ענה ישירות, חד, מדויק, חכם ותמציתי לעניין בעברית על בסיס הנתונים האלו. ללא מריחות וללא פסי קול/רעשי רקע.` }] }
+            ];
+
+            const followUpBody = {
+              contents: followUpContents,
+              systemInstruction: { parts: [{ text: systemInstructionText }] },
+              generationConfig: {
+                temperature: 0.25,
+                maxOutputTokens: maxTokens,
+                topP: 0.9
+              }
+            };
+
+            const secondResponse = await this.executeGeminiRequest(modelName, followUpBody);
+            if (secondResponse.statusCode === 200 && secondResponse.data?.candidates?.[0]?.content?.parts) {
+              const synthesizedText = secondResponse.data.candidates[0].content.parts.map(p => p.text || '').join('').trim();
+              if (synthesizedText) {
+                const headerTitle = chatContext === 'gor_marketing' ? '🐧 *GOR MARKETING AI* 🔸' : '🐧 *קובלסקי* 🔸';
+                const finalReply = synthesizedText.startsWith('🐧') ? synthesizedText : `${headerTitle}\n\n${synthesizedText}`;
+                persistentMemory.appendChatMessage(chatId, 'assistant', finalReply);
+                return finalReply;
+              }
+            }
+
+            // Fallback to formatted message if second turn fails
+            const toolMsg = execResult.message || execResult.result || execResult.text || "בוצע בהצלחה.";
+            const headerTitle = chatContext === 'gor_marketing' ? '🐧 *GOR MARKETING AI* 🔸' : '🐧 *קובלסקי* 🔸';
+            const finalReply = toolMsg.startsWith('🐧') ? toolMsg : `${headerTitle}\n\n${toolMsg}`;
+            persistentMemory.appendChatMessage(chatId, 'assistant', finalReply);
+            return finalReply;
+          }
+
+          const rawReply = parts.map(p => p.text || '').join('').trim();
+          if (rawReply) {
+            const headerTitle = chatContext === 'gor_marketing' ? '🐧 *GOR MARKETING AI* 🔸' : '🐧 *קובלסקי* 🔸';
+            const finalReply = rawReply.startsWith('🐧') ? rawReply : `${headerTitle}\n\n${rawReply}`;
+            persistentMemory.appendChatMessage(chatId, 'assistant', finalReply);
+            return finalReply;
+          }
+        }
+      } catch (err) {
+        console.warn(`[Gemini Fallback] Model ${modelName} failed:`, err.message);
       }
     }
-    
-    // ⚡ 1. Check Instant Local Cache (0ms)
+
+    return "🐧 *קובלסקי* 🔸 לא הצלחתי להשלים את הבקשה כרגע עקב תקלת תקשורת מול מנועי ה-AI. נסה שוב בעוד מספר רגעים.";
+  }
+
+  async processMessage(senderPhone, messageText, isOwner = true, chatContext = 'kowalsky_personal') {
+    const rawText = (messageText || '').trim();
+    if (!rawText) return null;
+    const clean = this.cleanQuery(rawText);
+
+    // 1. בדיקת נוכחות קצרה
     const cachedReply = this.checkInstantCache(clean, rawText);
     if (cachedReply) {
       return { text: cachedReply, fileAttachments: [] };
     }
 
-    // 🧠 Stage 7: Check Adaptive Feedback & Prediction Error Learning (Igor correcting Kowalski)
-    const correctionRule = decisionEngine.detectCorrection(clean, isOwner);
-    if (correctionRule) {
-      persistentMemory.learnPrompt('custom_instructions', correctionRule, 'Igor Adaptive Correction');
-      this.logDecision({
-        sender: senderPhone,
-        isOwner,
-        mode: 'ADAPTIVE_FEEDBACK_LEARNED',
-        rule: correctionRule
-      });
-      const confirmText = `🐧 *קובלסקי* 🔸\n\nקיבלתי ותיקנתי איגור. למדתי את הכלל החדש והוא נצרב בזיכרון שלי לפעמים הבאות:\n"_${correctionRule}_"`;
-      return { text: confirmText, fileAttachments: [] };
-    }
-
-    // 🎙️ Voice Mode Toggle Commands
+    // 2. פקודות מעבר למצב קולי (רק אם ביקש במפורש)
     if (clean.includes('עבור למצב קולי') || clean.includes('תעבור למצב קולי') || clean === 'מצב קולי') {
       this.isAlwaysVoiceMode = true;
-      const confirmText = '🎙️ *מצב מענה קולי הופעל בהצלחה!* 🔸 מעכשיו אשלח לך גם הקלטה קולית (וואטסאפ PTT) לכל תשובה. לחזרה למצב טקסט רגיל, פשוט תגיד "עבור למצב טקסט". 🚀';
-      const voiceResult = await voiceResponseEngine.synthesizeVoiceNote(confirmText);
-      const fileAttachments = voiceResult?.success ? [{ buffer: voiceResult.buffer, mimetype: 'audio/mp4', ptt: true }] : [];
-      return { text: confirmText, fileAttachments };
+      const confirmText = '🎙️ *מצב מענה קולי הופעל!* 🔸 מעכשיו אשלח לך גם הקלטה קולית לכל תשובה. לחזרה למצב טקסט, אמור "עבור למצב טקסט". 🚀';
+      return { text: confirmText, fileAttachments: [] };
     }
 
     if (clean.includes('עבור למצב טקסט') || clean.includes('תעבור למצב טקסט') || clean === 'מצב טקסט') {
       this.isAlwaysVoiceMode = false;
-      return {
-        text: '📝 *חזרנו למצב מענה בטקסט רגיל.* 🔸 אשלח הקלטה רק כשתבקש במפורש ("תקליט לי / תענה בקול"). 👍',
-        fileAttachments: []
-      };
-    }
-
-    // 🎓 2. Check Learning Trigger
-    const learnReply = this.checkLearningTrigger(clean, rawText);
-    if (learnReply) {
-      return { text: learnReply, fileAttachments: [] };
-    }
-
-    // ☀️ 3. Check Daily Briefing Trigger
-    if (dailyBriefingEngine.isBriefingRequest(clean)) {
-      const briefText = dailyBriefingEngine.generateDailyBriefing();
-      let fileAttachments = [];
-      if (clean.includes('בקול') || clean.includes('הודעה קולית') || clean.includes('תקליט')) {
-        const voiceResult = await voiceResponseEngine.synthesizeVoiceNote(briefText);
-        if (voiceResult && voiceResult.success) {
-          fileAttachments.push({ buffer: voiceResult.buffer, mimetype: 'audio/mp4', ptt: true });
-        }
-      }
-      return { text: briefText, fileAttachments };
-    }
-
-    // 💼 4. Check CRM Lead Management Trigger
-    if (leadManagementEngine.isLeadCreationCommand(clean)) {
-      const result = leadManagementEngine.parseAndAddLead(clean);
-      return { text: result.formattedSummary, fileAttachments: [] };
-    }
-
-    if (clean.includes('פולו אפ') || clean.includes('מעקב לידים') || clean.includes('רשימת לידים')) {
-      return { text: leadManagementEngine.getFollowUpSuggestions(), fileAttachments: [] };
-    }
-
-    // 🎨 5. Check Ad Creative Generator Trigger
-    if (creativeGeneratorEngine.isCreativeRequest(clean)) {
-      return { text: creativeGeneratorEngine.generateAdPackage(clean), fileAttachments: [] };
-    }
-
-    // ✍️ 6. Check Autonomous SEO & Content Machine Trigger
-    if (seoContentMachine.isContentRequest(clean)) {
-      return { text: seoContentMachine.generateArticleBlueprint(clean), fileAttachments: [] };
-    }
-
-    // 📌 7. Check Commitment Tracker Trigger
-    if (clean.includes('התחייבויות') || clean.includes('מה הבטחתי') || clean.includes('מעקב התחייבויות')) {
-      return { text: commitmentTracker.formatCommitmentsSummary(), fileAttachments: [] };
-    }
-
-    if (clean.startsWith('בוצע ') || clean.startsWith('סיימתי את ')) {
-      const matchText = clean.replace(/^(?:בוצע|סיימתי את)\s*/i, '').trim();
-      const done = commitmentTracker.markFulfilled(matchText);
-      return {
-        text: done 
-          ? `✅ *ההתחייבות סומנה כבוצעה בהצלחה!* ("${matchText}") 🚀`
-          : `👍 *קיבלתי איגור!* עודכן במערכת.`,
-        fileAttachments: []
-      };
-    }
-
-    // 🗂️ 8. Check Pre-Meeting Dossier & Post-Meeting Debrief Trigger
-    if (meetingIntelligenceEngine.isPreMeetingRequest(clean)) {
-      return { text: meetingIntelligenceEngine.generatePreMeetingDossier(clean), fileAttachments: [] };
-    }
-
-    if (meetingIntelligenceEngine.isPostMeetingDebrief(clean)) {
-      return { text: meetingIntelligenceEngine.parseDebrief(clean), fileAttachments: [] };
-    }
-
-    // 📊 9. Check Competitor & Market Radar Trigger
-    if (competitorRadarEngine.isRadarRequest(clean)) {
-      return { text: competitorRadarEngine.generateRadarReport(clean), fileAttachments: [] };
-    }
-
-    // 💻 10. Desktop File Retrieval & Delivery Trigger
-    if (isOwner && desktopFileManager.isDesktopRequest(clean)) {
-      if (clean.includes('רשימת קבצים') || clean.includes('מה יש') || clean.includes('איזה קבצים') || clean.includes('תציג לי את שולחן') || clean === 'שולחן עבודה') {
-        const listResult = desktopFileManager.listDesktopContents(15);
-        return { text: `🐧 *קובלסקי* 🔸\n\n${listResult.text}`, fileAttachments: [] };
-      }
-
-      const searchResult = desktopFileManager.findFile(clean);
-      if (searchResult && searchResult.found) {
-        const file = searchResult.file;
-        let confirmText = `🐧 *קובלסקי* 🔸\n\nשלפתי לך משולחן העבודה את הקובץ:\n📄 *${file.filename}* (${file.sizeFormatted})\n\nשולח לך אותו עכשיו לכאן! 🚀`;
-        if (searchResult.alternatives && searchResult.alternatives.length > 0) {
-          confirmText += `\n\n_(קבצים דומים נוספים: ${searchResult.alternatives.slice(0, 2).join(', ')})_`;
-        }
-        return {
-          text: confirmText,
-          fileAttachments: [{
-            path: file.path,
-            filename: file.filename,
-            mimetype: file.mimetype
-          }]
-        };
-      } else {
-        return {
-          text: `🐧 *קובלסקי* 🔸\n\nחיפשתי בשולחן העבודה אבל לא מצאתי קובץ שתואם לבקשה שלך.\n\nרשום לי "קובלסקי, מה יש בשולחן העבודה" כדי לראות את כל הקבצים שזמינים לי לשליחה! 📂`,
-          fileAttachments: []
-        };
-      }
+      return { text: '📝 *חזרנו למצב טקסט רגיל.* 🔸 מענה בטקסט בלבד ללא הקלטות ופסי קול.', fileAttachments: [] };
     }
 
     const chatId = senderPhone;
-    const isTonyChat = chatId.includes('65636076113936') || clean.includes('טוני');
-    console.log(`[Brain Stack 3.5 Turbo] Sender: ${senderPhone} | isOwner: ${isOwner} | Clean: "${clean}"`);
+    const isPublicChannel = !isOwner || chatContext === 'gor_marketing';
+
+    // 🛡️ UNIFIED SECURITY FIREWALL (Public Site & Non-Owner WhatsApp)
+    if (isPublicChannel) {
+      const check = securityFirewall.inspectPublicInput(clean, chatContext);
+      if (!check.allowed) {
+        unifiedActivityHub.logEvent(chatContext === 'gor_marketing' ? '01_site_activity' : '03_whatsapp_logs', {
+          sender: senderPhone,
+          blocked: true,
+          reason: check.reason,
+          sample: clean.slice(0, 80),
+        });
+        return { text: `🐧 *קובלסקי* 🔸 ${check.reply}`, fileAttachments: [] };
+      }
+    }
+
+    console.log(`[Brain High Intelligence 4.0] Sender: ${senderPhone} | isOwner: ${isOwner} | Clean: "${clean}"`);
+    if (isOwner && clean) {
+      try { igorLinguisticTwin.learnFromIgorMessage(clean); } catch (e) { }
+    }
+    let totContext = '';
+    if (logicTotEngine.isStrategicQuery(clean)) {
+      totContext = logicTotEngine.getTotPromptEnhancement(clean);
+    }
 
     let fileAttachments = [];
-    let extraContext = '';
+    this._pendingAttachment = null;
 
-    // 🛡️ Emotional De-escalation Check (6-Second Rule)
-    try {
-      if (emotionDeescalationEngine.detectAgitation(clean)) {
-        extraContext += `\n${emotionDeescalationEngine.getDeescalationDirectives(clean)}`;
-      }
-    } catch (e) {}
-
-    // 🧠 Stage 1-5: Kahneman Dual-System Triage (System 1 Fast vs System 2 Analytical)
-    let decisionTriage = { systemMode: 'SYSTEM_1_FAST', riskLevel: 'ROUTINE' };
-    try {
-      decisionTriage = decisionEngine.classifyInput(clean, { isOwner, isTony: isTonyChat });
-      if (decisionTriage.systemMode === 'SYSTEM_2_ANALYTICAL') {
-        extraContext += `\n${decisionEngine.getSystem2ReasoningPrompt(clean, { isOwner })}`;
-      }
-    } catch (e) {
-      console.warn('[Decision Engine Warning]', e.message);
-    }
-
-    // 🎭 Psychological & Linguistic Calibration
-    try {
-      const chameleonContext = psychologyChameleonEngine.getPsychologyPromptEnhancement(clean, {
-        isTony: isTonyChat,
-        isOwner,
-        senderPhone
-      });
-      extraContext += `\n${chameleonContext}`;
-    } catch (e) {}
-
-    // 🌳 Layer 1: Tree of Thoughts (ToT) Trigger
-    try {
-      if (logicTotEngine.isStrategicQuery(clean)) {
-        extraContext += `\n${logicTotEngine.getTotPromptEnhancement(clean)}`;
-      }
-    } catch (e) {}
-
-    // 🔢 Layer 3: Neuro-Symbolic Pricing & Financial Logic Trigger
-    if (clean.includes('הצעת מחיר') || clean.includes('תייצר הצעת מחיר') || clean.includes('תוציא הצעת מחיר')) {
-      try {
-        const priceMatch = clean.match(/(\d[\d,.]*)\s*(ש"ח|שח|₪|דולר|\$)/i) || clean.match(/(?:סך|על סך|מחיר)\s*(\d[\d,.]*)/i);
-        const rawPrice = priceMatch ? priceMatch[1] : '5,000';
-        
-        const financialMath = neuroSymbolicEngine.calculatePricing(rawPrice);
-        extraContext += `\n${financialMath.calculationContext}`;
-
-        const clientNameMatch = clean.match(/(?:עבור|לכבוד|לשם|של)\s+([א-ת\w\s]+?)(?:\s+(?:בסך|על סך|עבור|במחיר)|$)/i);
-        const clientName = clientNameMatch ? clientNameMatch[1].trim() : 'לקוח יקר';
-        
-        const pdfResult = await pdfGenerator.createQuotePdf({
-          clientName,
-          totalAmount: financialMath.priceWithVatFormatted,
-          scopeDescription: clean
-        });
-
-        if (pdfResult.success) {
-          fileAttachments.push({
-            path: pdfResult.pdfPath,
-            filename: pdfResult.filename,
-            mimetype: 'application/pdf'
-          });
-          extraContext += `\n[נוצר בהצלחה קובץ PDF יוקרתי של הצעת המחיר ונשלח ללקוח]`;
-        }
-      } catch (pdfErr) {
-        console.warn('[PDF Gen Warning]', pdfErr.message);
+    // הפעלת מוח מאוחד: Gemini Cloud ראשי + גיבוי חירום
+    let replyText = await this.callHybridBrain(chatId, clean, isOwner, totContext, [], chatContext);
+    if (replyText) {
+      replyText = hebrewLinguisticsEngine.refineText(replyText);
+      replyText = israeliCultureModule.sanitizeTranslationese(replyText);
+      if (isPublicChannel) {
+        replyText = securityFirewall.redactPublicOutput(replyText);
       }
     }
-
-    // 📅 Calendar Meeting Trigger
-    if (clean.includes('פגישה') || clean.includes('תקבע פגישה') || clean.includes('יומן')) {
-      try {
-        const calResult = calendarEngine.createQuickMeeting({
-          title: 'פגישת אסטרטגיה עסקית - GOR MARKETING',
-          description: `תיאום פגישה מול איגור גורלקין / ראש מטה קובלסקי: ${clean}`
-        });
-
-        if (calResult.success) {
-          extraContext += `\n[קישור יומן גוגל מוכן: ${calResult.googleCalendarUrl}]\n[קישור גוגל מיט: ${calResult.meetUrl}]`;
-          if (calResult.icsPath) {
-            fileAttachments.push({
-              path: calResult.icsPath,
-              filename: calResult.filename,
-              mimetype: 'text/calendar'
-            });
-          }
-        }
-      } catch (calErr) {
-        console.warn('[Calendar Warning]', calErr.message);
-      }
+    unifiedActivityHub.logEvent(chatContext === 'gor_marketing' ? '01_site_activity' : '03_whatsapp_logs', {
+      sender: senderPhone,
+      isOwner,
+      query: clean.slice(0, 120),
+      replyLen: replyText ? replyText.length : 0,
+    });
+    if (this._pendingAttachment) {
+      fileAttachments.push(this._pendingAttachment);
+      this._pendingAttachment = null;
     }
 
-    // Call Primary/Fallback Gemini via Turbo Engine
-    const replyText = await this.callGeminiWithFailover(chatId, clean, isOwner, extraContext);
-
-    // 🎙️ Voice Response Trigger (Only if explicitly requested by user or AlwaysVoiceMode is active)
-    const isVoiceRequested = (t) => /(?:תענה\s+(?:לי\s+)?(?:ב(?:קול|הקלטה)|קולי)|הודעה\s+קולית|תקליט\s+(?:לי|אותך)?|שלח\s+(?:לי\s+)?הקלטה|מצב\s+קולי)/i.test(t || '');
-    const wantsVoiceInText = isVoiceRequested(clean);
-    if (this.isAlwaysVoiceMode || wantsVoiceInText) {
+    // צירוף הקלטה קולית אך ורק אם המשתמש ביקש במפורש או שמוגדר מצב קולי תמידי
+    const wantsExplicitVoice = /^(?:תקליט לי|תענה לי בקול|שלח לי הקלטה|הקלטה קולית|דבר אליי)$/i.test(clean.trim());
+    if ((wantsExplicitVoice || this.isAlwaysVoiceMode) && replyText) {
       try {
-        const spokenText = (replyText || '').replace(/^[🐧🎙️☀️🎨📑✅].*?🔸\s*/i, '').trim();
-        const voiceResult = await voiceResponseEngine.synthesizeVoiceNote(spokenText || replyText);
+        const voiceResult = await voiceResponseEngine.synthesizeVoiceNote(replyText);
         if (voiceResult && voiceResult.success) {
-          fileAttachments.push({
-            buffer: voiceResult.buffer,
-            mimetype: 'audio/mpeg',
-            ptt: false
-          });
+          fileAttachments.push({ buffer: voiceResult.buffer, filePath: voiceResult.filePath, mimetype: 'audio/mpeg' });
         }
-      } catch (vErr) {
-        console.warn('[Voice Gen Warning]', vErr.message);
-      }
+      } catch (vErr) { }
     }
 
-    return {
-      text: replyText || '🐧 *קובלסקי* 🔸 קיבלתי אחי, אני על זה!',
-      fileAttachments
-    };
+    return { text: replyText, fileAttachments };
   }
 
-  async processVoiceNote(senderPhone, audioBuffer, mimeType, isOwner = true, isGroup = false, isSelfChat = false) {
-    const isTonyChat = senderPhone.includes('65636076113936');
-    console.log(`🎙️ [Processing Voice Note] Size: ${audioBuffer.length} bytes, Mime: ${mimeType}, isOwner: ${isOwner}, isGroup: ${isGroup}, isSelfChat: ${isSelfChat}`);
-
-    const base64Audio = audioBuffer.toString('base64');
+  async transcribeAudioOnly(audioBuffer, mimeType) {
+    if (!audioBuffer || audioBuffer.length === 0) return '';
     const audioPart = {
       inlineData: {
-        data: base64Audio,
+        data: audioBuffer.toString('base64'),
+        mimeType: mimeType || 'audio/ogg; codecs=opus'
+      }
+    };
+    const transcribePrompt = 'תמלל את ההקלטה הקולית במדויק. אם הדובר מדבר בעברית, כתוב את התמלול באותיות עבריות בלבד (לדוגמה: "קובלסקי אתה כאן?"). לעולם אל תשתמש בתעתיק לטיני למילים בעברית או בכתב הינדי. החזר אך ורק את המשפט שנאמר:';
+    const transcribeModels = [
+      'gemini-3.5-flash-lite',
+      'gemini-flash-latest',
+      'gemini-3-flash-preview'
+    ];
+    for (const modelName of transcribeModels) {
+      try {
+        const response = await this.executeGeminiRequest(modelName, {
+          contents: [{ role: 'user', parts: [audioPart, { text: transcribePrompt }] }]
+        });
+        if (response.statusCode === 200 && response.data?.candidates?.[0]?.content?.parts?.[0]?.text) {
+          const t = response.data.candidates[0].content.parts[0].text.trim();
+          // Reject accidental Devanagari/Hindi hallucination
+          if (t && !/[\u0900-\u097F]/.test(t)) return t;
+        }
+      } catch (e) { }
+    }
+    return '';
+  }
+
+  async processVoiceNote(senderPhone, audioBuffer, mimeType, isOwner = true, isGroup = false, isSelfChat = false, chatContext = 'kowalsky_personal') {
+    console.log(`[Voice Pipeline 4.0] Processing audio from ${senderPhone} (${audioBuffer?.length || 0} bytes)... (isOwner: ${isOwner}, isSelfChat: ${isSelfChat}, isGroup: ${isGroup})`);
+    if (!audioBuffer || audioBuffer.length === 0) return null;
+
+    let audioPart = {
+      inlineData: {
+        data: audioBuffer.toString('base64'),
         mimeType: mimeType || 'audio/ogg; codecs=opus'
       }
     };
 
-    const promptText = isTonyChat
-      ? `שמע את ההקלטה של טוני (הבן האהוב של איגור). תמלל אותה במדויק. פתח ב-🎙️ *שמעתי:* "[מה שטוני אמר]" ולאחר מכן ענה לו בדיוק כפי שאבא איגור עונה לו – עם המון אהבה, חום, עידוד ושמות חיבה ("נסיך שלי", "חיים שלי", "אהוב שלי", "אלוף", "מתוק שלי"), כפינגווין חכם, שמח וחברותי (עולמות מדע, חלל, משחקים או ספורט).`
-      : `האזן להקלטה הקולית${isOwner ? ' של איגור' : ''}. 
-1. תמלל במדויק את הנאמר.
-2. פתח ב: 🎙️ *שמעתי:* "[התמלול המדויק]"
-3. בשורה הבאה, ענה בגובה העיניים כמו חבר ושותף חכם (1-2 משפטים חדים וחמים בלי רשמיות), ובצע מיד את המשימה.`;
+    const transcribePrompt = 'תמלל במדויק את ההקלטה הקולית הזו בעברית. החזר אך ורק את התמלול המדויק ללא שום מילה נוספת:';
+    let transcription = '';
+    const transcribeModels = [
+      'gemini-3.5-transcribe',
+      'gemini-3.6-flash',
+      'gemini-flash-latest',
+      'gemini-3.8-flash'
+    ];
 
-    const extraContext = `[הקלטה קולית]: תמלול + ביצוע חברי, חד ומדויק של המשימה.`;
-
-    const replyText = await this.callGeminiWithFailover(senderPhone, promptText, isOwner, extraContext, [audioPart]);
-
-    // STRICT ZERO INTERVENTION: In non-self chats (private chats or groups), ONLY reply if Kowalski was explicitly called by name!
-    if (!isSelfChat && replyText) {
-      const matchTranscript = replyText.match(/🎙️\s*\*שמעתי:\*\s*"([^"]+)"/i);
-      const transcript = matchTranscript ? matchTranscript[1] : replyText;
-      const calledKowalski = config.NAME_VARIANTS.some(v => transcript.toLowerCase().includes(v.toLowerCase()));
-      if (!calledKowalski) {
-        console.log(`🔇 [PRIVATE/GROUP AUDIO - NOT ADDRESSED TO KOWALSKI] Recorded silently: "${transcript}"`);
-        persistentMemory.appendChatMessage(senderPhone, isOwner ? 'user' : 'other', `[הקלטה קולית]: ${transcript}`);
-        return null; // Stay 100% silent!
-      }
-    }
-
-    let fileAttachments = [];
-    // Only attach audio if AlwaysVoiceMode is active or if user specifically asked to respond in voice
-    const matchTranscript = replyText ? replyText.match(/🎙️\s*\*שמעתי:\*\s*"([^"]+)"/i) : null;
-    const transcriptText = matchTranscript ? matchTranscript[1] : '';
-    const isVoiceRequested = (t) => /(?:תענה\s+(?:לי\s+)?(?:ב(?:קול|הקלטה)|קולי)|הודעה\s+קולית|תקליט\s+(?:לי|אותך)?|שלח\s+(?:לי\s+)?הקלטה|מצב\s+קולי)/i.test(t || '');
-    const wantsVoiceInVoice = isVoiceRequested(transcriptText);
-
-    if ((this.isAlwaysVoiceMode || wantsVoiceInVoice) && replyText) {
+    for (const modelName of transcribeModels) {
       try {
-        const spokenPart = replyText.replace(/^🎙️\s*\*שמעתי:\*[^\n]*\n+/i, '').replace(/^[🐧🎙️☀️🎨📑✅].*?🔸\s*/i, '').trim();
-        const voiceResult = await voiceResponseEngine.synthesizeVoiceNote(spokenPart || replyText);
-        if (voiceResult && voiceResult.success) {
-          fileAttachments.push({
-            buffer: voiceResult.buffer,
-            mimetype: 'audio/mpeg',
-            ptt: false
-          });
+        const response = await this.executeGeminiRequest(modelName, {
+          contents: [{ role: 'user', parts: [audioPart, { text: transcribePrompt }] }]
+        });
+
+        if (response.statusCode === 200 && response.data?.candidates?.[0]?.content?.parts?.[0]?.text) {
+          transcription = response.data.candidates[0].content.parts[0].text.trim();
+          if (transcription) break;
         }
-      } catch (vErr) {
-        console.warn('[Voice Return Gen Warning]', vErr.message);
+      } catch (e) {
+        console.warn(`[Voice Transcribe Warn] ${modelName} failed: ${e.message}`);
       }
     }
 
-    return {
-      text: replyText || '🎙️ *שמעתי את ההקלטה שלך.* אני עובד על זה ומעדכן מיד.',
-      fileAttachments
-    };
+    if (!transcription) {
+      console.warn('[Voice Pipeline] Could not transcribe audio buffer.');
+      return { text: "🐧 *קובלסקי* 🔸 צ'יף, הייתה בעיית שמע קלה בתמלול ההקלטה. תוכל לומר שוב?", fileAttachments: [] };
+    }
+
+    console.log(`[Voice Pipeline 4.0] Transcribed: "${transcription}"`);
+
+    // עונה ללא שם אך ורק בצ'אט עצמי של איגור (isSelfChat) או בקבוצה ייעודית של קובלסקי
+    if (!isSelfChat) {
+      const isCalled = /(?:ק[ווואב]+לסקי|קובלסקי|קווואלסקי|קואלסקי|קבלסקי|קאבלסקי|כוולסקי|כובלסקי|kowalski|kowalsky|covalski|covalsky|בוט|עוזר)/i.test(transcription);
+      if (!isCalled) {
+        console.log(`🔇 [VOICE NOTE SILENT] Kowalski was not named in audio ("${transcription}"). Zero reply.`);
+        return null;
+      }
+    }
+
+    const reply = await this.processMessage(senderPhone, transcription, isOwner, chatContext);
+
+    // CRITICAL: DO NOT add unwanted audio notes ("פסי קול מיותרים")!
+    // Respond in crisp, accurate text. Only add voice note if user explicitly asked in the audio.
+    const wantsExplicitVoice = /(?:תקליט לי|תענה לי בקול|שלח לי הקלטה|הקלטה קולית|תדבר איתי)/i.test(transcription);
+    if ((wantsExplicitVoice || this.isAlwaysVoiceMode) && reply && reply.text) {
+      try {
+        const voiceResult = await voiceResponseEngine.synthesizeVoiceNote(reply.text);
+        if (voiceResult && voiceResult.success) {
+          reply.fileAttachments = [{ buffer: voiceResult.buffer, filePath: voiceResult.filePath, mimetype: 'audio/mp4', ptt: true }];
+        }
+      } catch (vErr) { }
+    }
+
+    return reply;
   }
 
   async processImage(senderPhone, imageBuffer, mimeType, captionText = '', isOwner = true) {
-    console.log(`🖼️ [Processing Image/Doc] Size: ${imageBuffer.length} bytes, Caption: "${captionText}"`);
-
-    const base64Data = imageBuffer.toString('base64');
     const imagePart = {
       inlineData: {
-        data: base64Data,
+        data: imageBuffer.toString('base64'),
         mimeType: mimeType || 'image/jpeg'
       }
     };
+    const prompt = captionText || 'נתח את התמונה המצורפת והסבר מה מופיע בה בצורה חדה ומקצועית:';
+    const replyText = await this.callGeminiWithFailover(senderPhone, prompt, isOwner, '', [imagePart]);
+    return { text: replyText, fileAttachments: [] };
+  }
 
-    const promptText = `נתח את התמונה/מסמך שאיגור שלח. ${captionText ? `הערת משתמש: "${captionText}".` : ''}
-חלץ בקצרה ובחדות (1-2 משפטים חבריים ופרקטיים) את השורה התחתונה והתובנה העיקרית.`;
-
-    const replyText = await this.callGeminiWithFailover(senderPhone, promptText, isOwner, '', [imagePart]);
-
-    return {
-      text: replyText || '👁️ *קובלסקי* 🔸 סרקתי את התמונה אחי, מה נעשה איתה?',
-      fileAttachments: []
+  async processDocument(senderPhone, docBuffer, mimeType, fileName = 'document.pdf', captionText = '', isOwner = true) {
+    const docPart = {
+      inlineData: {
+        data: docBuffer.toString('base64'),
+        mimeType: mimeType || 'application/pdf'
+      }
     };
+    const prompt = captionText || `נתח את המסמך המצורף (${fileName}) וספק תקציר נקודות מרכזיות והמלצות:`;
+    const replyText = await this.callGeminiWithFailover(senderPhone, prompt, isOwner, '', [docPart]);
+    return { text: replyText, fileAttachments: [] };
   }
 }
 

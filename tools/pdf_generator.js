@@ -7,8 +7,14 @@ const { PDFDocument, rgb, StandardFonts } = require('pdf-lib');
 const fs = require('fs');
 const path = require('path');
 
+function safePdfText(text, fallback = '') {
+  if (!text) return fallback;
+  const clean = String(text).replace(/[^\x20-\x7E]/g, '').trim();
+  return clean || fallback;
+}
+
 class PdfGenerator {
-  async generateLuxuryPdf({ clientName, serviceScope, price, currency = '₪' }) {
+  async generateLuxuryPdf({ clientName, serviceScope, price, currency = 'ILS' }) {
     try {
       const pdfDoc = await PDFDocument.create();
       const page = pdfDoc.addPage([595.28, 841.89]); // A4 Size
@@ -52,7 +58,8 @@ class PdfGenerator {
         color: rgb(0.0, 0.8, 0.9)
       });
 
-      page.drawText(`DATE: ${new Date().toLocaleDateString('he-IL')} | REF: GOR-${Date.now().toString().slice(-6)}`, {
+      const todayStr = new Date().toISOString().split('T')[0];
+      page.drawText(`DATE: ${todayStr} | REF: GOR-${Date.now().toString().slice(-6)}`, {
         x: 50,
         y: height - 110,
         size: 9,
@@ -79,7 +86,8 @@ class PdfGenerator {
         color: rgb(0.4, 0.45, 0.55)
       });
 
-      page.drawText(`${clientName || 'Valued Client'}`, {
+      const safeClient = safePdfText(clientName, 'Valued Client (Confidential)');
+      page.drawText(`${safeClient}`, {
         x: 70,
         y: height - 205,
         size: 16,
@@ -106,11 +114,9 @@ class PdfGenerator {
         color: rgb(1, 1, 1)
       });
 
-      const cleanScope = (serviceScope || 'Full Strategic Digital Growth & AI Automation Setup')
-        .replace(/[\n\r]+/g, ' ')
-        .substring(0, 180);
+      const safeScope = safePdfText(serviceScope, 'Full Strategic Digital Growth & AI Automation Setup');
 
-      page.drawText(`Description: ${cleanScope}`, {
+      page.drawText(`Service Scope: ${safeScope.substring(0, 70)}`, {
         x: 70,
         y: height - 320,
         size: 10,
@@ -158,7 +164,9 @@ class PdfGenerator {
         color: rgb(0.0, 0.8, 0.9)
       });
 
-      page.drawText(`${price} ${currency} (+ VAT)`, {
+      const cleanPrice = String(price).replace(/[^\d.,]/g, '') || '5,000';
+      const cleanCurr = safePdfText(currency, 'ILS');
+      page.drawText(`${cleanPrice} ${cleanCurr} (+ VAT)`, {
         x: 70,
         y: height - 515,
         size: 24,
@@ -219,6 +227,26 @@ class PdfGenerator {
       console.error('[PdfGenerator Error]', err);
       return null;
     }
+  }
+
+  async generateQuotePdf({ clientName, amount, scope }) {
+    const cleanAmount = (amount || '5,000').replace(/[^\d.,]/g, '');
+    const filePath = await this.generateLuxuryPdf({
+      clientName,
+      serviceScope: scope,
+      price: cleanAmount || amount || '5,000',
+      currency: 'ILS'
+    });
+    if (filePath && fs.existsSync(filePath)) {
+      const filename = path.basename(filePath);
+      return {
+        success: true,
+        filePath,
+        filename,
+        message: `📄 *הצעת מחיר רשמית ומעוצבת הופקה בהצלחה!*\n• עבור: ${clientName || 'לקוח'}\n• סכום: ${amount || cleanAmount} ש"ח (+ מע"מ)\n• תחום: ${scope || 'שירותי דיגיטל, שיווק ו-AI'}`
+      };
+    }
+    return { success: false, error: 'שגיאה ביצירת קובץ ה-PDF' };
   }
 }
 

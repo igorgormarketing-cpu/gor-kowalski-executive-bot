@@ -183,8 +183,16 @@ class PersistentMemory {
   getChatHistory(chatId) {
     if (!this.memory.chats[chatId]) {
       this.memory.chats[chatId] = [];
+      return [];
     }
-    return this.memory.chats[chatId];
+    if (Array.isArray(this.memory.chats[chatId])) {
+      return this.memory.chats[chatId];
+    }
+    if (this.memory.chats[chatId] && Array.isArray(this.memory.chats[chatId].history)) {
+      return this.memory.chats[chatId].history;
+    }
+    this.memory.chats[chatId] = [];
+    return [];
   }
 
   appendChatMessage(chatId, role, text) {

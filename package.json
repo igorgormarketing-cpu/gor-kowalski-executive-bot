@@ -24,9 +24,11 @@
     "docx": "^8.5.0",
     "dotenv": "^16.4.7",
     "ics": "^3.12.0",
+    "msedge-tts": "^2.0.7",
     "node-cron": "^3.0.3",
     "pdf-lib": "^1.17.1",
     "pino": "^9.6.0",
+    "qrcode": "^1.5.4",
     "qrcode-terminal": "^0.12.0"
   }
 }

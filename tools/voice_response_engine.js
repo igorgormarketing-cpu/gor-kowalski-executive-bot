@@ -1,23 +1,15 @@
 /**
  * ==========================================================================
- * GOR MARKETING - KOWALSKI VOICE RESPONSE & AUDIO TTS ENGINE (TURBO EDITION)
+ * GOR MARKETING - KOWALSKI VOICE RESPONSE & AUDIO TTS ENGINE (NEURAL EDITION)
  * ==========================================================================
  * Synthesizes clear, natural Hebrew speech for WhatsApp Voice Notes (PTT).
- * Optimized for ultra-low latency with parallel fetching, persistent keep-alive,
- * and high-speed in-memory audio buffer caching.
+ * Uses high-fidelity Neural TTS (he-IL-AvriNeural) for 100% audible, clear playback.
  */
 
-const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-
-// Persistent Keep-Alive Agent for TTS
-const ttsAgent = new https.Agent({
-  keepAlive: true,
-  maxSockets: 15,
-  keepAliveMsecs: 60000
-});
+const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
 
 class VoiceResponseEngine {
   constructor() {
@@ -25,137 +17,80 @@ class VoiceResponseEngine {
     if (!fs.existsSync(this.audioDir)) {
       fs.mkdirSync(this.audioDir, { recursive: true });
     }
-    // High-speed in-memory TTS cache
     this.audioCache = new Map();
   }
 
-  /**
-   * Clean markdown, asterisks, emojis, and symbols for natural TTS reading
-   */
   cleanTextForSpeech(text) {
     if (!text || typeof text !== 'string') return '';
     return text
-      .replace(/[*_~`#|>]/g, '')               // Markdown formatting
-      .replace(/[\u{1F300}-\u{1F9FF}]/gu, '')  // Standard emojis
-      .replace(/[\u{2600}-\u{26FF}]/gu, '')   // Miscellaneous symbols
-      .replace(/[\u{2700}-\u{27BF}]/gu, '')   // Dingbats
-      .replace(/🐧|🔸|🚀|🫡|💡|📌|🎙️|✅|❌|⚡/g, '') // Common bot icons
+      .replace(/[*_~`#|>]/g, '')
+      .replace(/https?:\/\/\S+/g, '')
+      .replace(/₪\s?(\d+)/g, '$1 שקלים')
+      .replace(/(\d+)\s*דק[׳']/g, '$1 דקות')
+      .replace(/360°/g, 'שלוש מאות ושישים מעלות')
+      .replace(/\bTWIN\b/gi, 'טְוִוין')
+      .replace(/\bCRM\b/gi, 'סי אר אם')
+      .replace(/\bAI\b/g, 'איי איי')
+      .replace(/\bSEO\b/gi, 'אס אי או')
+      .replace(/\bPPC\b/gi, 'פי פי סי')
+      .replace(/\bROI\b/gi, 'אר או איי')
+      .replace(/\bSMS\b/gi, 'אס אמ אס')
+      .replace(/\bPDF\b/gi, 'פי די אף')
+      .replace(/\bWhatsApp\b/gi, 'וואטסאפ')
+      .replace(/\bAPK\b/gi, 'איי פי קיי')
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '')
+      .replace(/[·•—–]/g, ', ')
       .replace(/\s+/g, ' ')
       .trim();
   }
 
-  /**
-   * Split long text into natural spoken sentences (max 180 chars per TTS request)
-   */
-  splitIntoChunks(text, maxLen = 180) {
-    const clean = this.cleanTextForSpeech(text);
-    if (!clean) return [];
-
-    const sentences = clean.split(/([.!?\n]+)/).filter(Boolean);
-    const chunks = [];
-    let current = '';
-
-    for (const part of sentences) {
-      if ((current + part).length <= maxLen) {
-        current += part;
-      } else {
-        if (current.trim()) chunks.push(current.trim());
-        if (part.length <= maxLen) {
-          current = part;
-        } else {
-          // Break overly long sentence by comma/space
-          const words = part.split(' ');
-          current = '';
-          for (const word of words) {
-            if ((current + ' ' + word).length <= maxLen) {
-              current += (current ? ' ' : '') + word;
-            } else {
-              if (current.trim()) chunks.push(current.trim());
-              current = word;
-            }
-          }
-        }
-      }
-    }
-    if (current.trim()) chunks.push(current.trim());
-
-    return chunks.slice(0, 8); // Cap to first 8 chunks for optimal WhatsApp voice note duration
-  }
-
-  /**
-   * Fetch single audio chunk from Google TTS with keep-alive agent
-   */
-  fetchChunkAudio(chunkText) {
-    return new Promise((resolve, reject) => {
-      const encoded = encodeURIComponent(chunkText);
-      const url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=iw&client=tw-ob&q=${encoded}`;
-
-      https.get(url, {
-        agent: ttsAgent,
-        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-        timeout: 5000
-      }, (res) => {
-        if (res.statusCode !== 200) {
-          return reject(new Error(`TTS failed with status: ${res.statusCode}`));
-        }
-        const data = [];
-        res.on('data', c => data.push(c));
-        res.on('end', () => resolve(Buffer.concat(data)));
-      }).on('error', reject);
-    });
-  }
-
-  /**
-   * Synthesize full voice note buffer (Parallel Turbo Engine)
-   */
   async synthesizeVoiceNote(text) {
     const clean = this.cleanTextForSpeech(text);
     if (!clean) return null;
 
-    // Check fast in-memory cache
     const cacheKey = crypto.createHash('md5').update(clean).digest('hex');
     if (this.audioCache.has(cacheKey)) {
-      const cached = this.audioCache.get(cacheKey);
-      return {
-        success: true,
-        buffer: cached,
-        mimetype: 'audio/mp4',
-        ptt: true
-      };
+      const cachedPath = this.audioCache.get(cacheKey);
+      if (fs.existsSync(cachedPath)) {
+        return {
+          success: true,
+          filePath: cachedPath,
+          buffer: fs.readFileSync(cachedPath),
+          mimetype: 'audio/mp4',
+          ptt: true
+        };
+      }
     }
 
-    const chunks = this.splitIntoChunks(clean);
-    if (chunks.length === 0) return null;
-
     try {
-      // Parallel fetch of all chunks simultaneously
-      const promises = chunks.filter(c => c.trim()).map(c => this.fetchChunkAudio(c.trim()));
-      const audioBuffers = await Promise.all(promises);
+      const tts = new MsEdgeTTS();
+      await tts.setMetadata('he-IL-AvriNeural', OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
 
-      if (audioBuffers.length === 0) return null;
+      const timestamp = Date.now();
+      const targetFilename = 'voice_kowalski_' + timestamp + '.mp3';
+      const targetPath = path.join(this.audioDir, targetFilename);
 
-      const fullBuffer = Buffer.concat(audioBuffers);
-      
-      // Cache the generated audio buffer
-      if (this.audioCache.size > 200) {
-        const firstKey = this.audioCache.keys().next().value;
-        this.audioCache.delete(firstKey);
+      const res = await tts.toFile(this.audioDir, clean);
+      if (res && res.audioFilePath && fs.existsSync(res.audioFilePath)) {
+        if (res.audioFilePath !== targetPath) {
+          fs.renameSync(res.audioFilePath, targetPath);
+        }
+
+        const buffer = fs.readFileSync(targetPath);
+        if (buffer && buffer.length > 500) {
+          this.audioCache.set(cacheKey, targetPath);
+          return {
+            success: true,
+            filePath: targetPath,
+            buffer: buffer,
+            mimetype: 'audio/mp4',
+            ptt: true
+          };
+        }
       }
-      this.audioCache.set(cacheKey, fullBuffer);
-
-      const filename = `voice_${Date.now()}.mp3`;
-      const filePath = path.join(this.audioDir, filename);
-      fs.writeFileSync(filePath, fullBuffer);
-
-      return {
-        success: true,
-        buffer: fullBuffer,
-        filePath,
-        mimetype: 'audio/mpeg',
-        ptt: false
-      };
+      return null;
     } catch (err) {
-      console.error('❌ [VoiceResponseEngine Turbo Error]:', err.message);
+      console.error('❌ [VoiceResponseEngine Neural Error]:', err.message);
       return null;
     }
   }

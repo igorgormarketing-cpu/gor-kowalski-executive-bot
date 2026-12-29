@@ -1,4 +1,4 @@
-﻿/**
+/**
  * ==========================================================================
  * GOR MARKETING - KOWALSKI DESKTOP FILE MANAGER ENGINE
  * ==========================================================================
@@ -17,8 +17,8 @@ class DesktopFileManager {
 
   resolveDesktopPath() {
     const candidates = [
-      'C:\\Users\\igorg\\OneDrive\\Рабочий стол',
       'C:\\Users\\igorg\\Desktop',
+      'C:\\Users\\igorg\\OneDrive\\Рабочий стол',
       'C:\\Users\\igorg\\OneDrive\\Desktop',
       'C:\\Users\\igorg\\OneDrive\\שולחן העבודה'
     ];
@@ -26,7 +26,7 @@ class DesktopFileManager {
     for (const p of candidates) {
       if (fs.existsSync(p)) return p;
     }
-    return 'C:\\Users\\igorg\\OneDrive\\Рабочий стол';
+    return 'C:\\Users\\igorg\\Desktop';
   }
 
   getMimeType(filename) {

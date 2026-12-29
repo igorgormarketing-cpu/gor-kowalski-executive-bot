@@ -2,8 +2,22 @@ node_modules/
 temp/
 temp_audio/
 .env
+.env.*
 *.log
 
 auth_session/
+auth_session*/
 memory/
 data/
+kowalski_hub/
+generated_docs/
+archive_legacy_bloat/
+kowalski_qr.png
+kowalski.pid
+crm_leads.json
+outbox.json
+kowalski_memory.json
+*.backup*.js
+*_backup_*.js
+*.key
+*.pem
